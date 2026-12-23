@@ -1,0 +1,164 @@
+import { create } from 'zustand';
+import type { ClientMessage, ConversationDTO, MessageDTO, UserDTO } from '../types';
+
+interface ChatState {
+  me: UserDTO | null;
+  conversations: ConversationDTO[];
+  messagesByConv: Record<string, ClientMessage[]>;
+  nextCursorByConv: Record<string, string | null>;
+  activeConversationId: string | null;
+  typingByConv: Record<string, string[]>;
+  onlineUserIds: string[];
+  lastSeenByUser: Record<string, string>;
+  serverWaking: boolean;
+
+  setMe: (me: UserDTO | null) => void;
+  setServerWaking: (waking: boolean) => void;
+  setConversations: (conversations: ConversationDTO[]) => void;
+  upsertConversation: (conversation: ConversationDTO) => void;
+  setActiveConversation: (id: string | null) => void;
+  setMessages: (conversationId: string, messages: MessageDTO[], nextCursor: string | null) => void;
+  prependMessages: (
+    conversationId: string,
+    messages: MessageDTO[],
+    nextCursor: string | null,
+  ) => void;
+  addMessage: (message: ClientMessage) => void;
+  replaceTempMessage: (clientTempId: string, message: MessageDTO) => void;
+  markTempFailed: (clientTempId: string) => void;
+  updateMessage: (message: MessageDTO) => void;
+  setTyping: (conversationId: string, userId: string, isTyping: boolean) => void;
+  setOnlineSnapshot: (userIds: string[]) => void;
+  setPresence: (userId: string, online: boolean, lastSeenAt: string | null) => void;
+  reset: () => void;
+}
+
+const sortConversations = (list: ConversationDTO[]) =>
+  [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+export const useChatStore = create<ChatState>((set) => ({
+  me: null,
+  conversations: [],
+  messagesByConv: {},
+  nextCursorByConv: {},
+  activeConversationId: null,
+  typingByConv: {},
+  onlineUserIds: [],
+  lastSeenByUser: {},
+  serverWaking: false,
+
+  setMe: (me) => set({ me }),
+  setServerWaking: (serverWaking) => set({ serverWaking }),
+  setConversations: (conversations) => set({ conversations: sortConversations(conversations) }),
+  upsertConversation: (conversation) =>
+    set((state) => {
+      const existing = state.conversations.find((c) => c.id === conversation.id);
+      // The server's unread count is authoritative except for the open chat,
+      // which the user is actively reading.
+      const merged =
+        state.activeConversationId === conversation.id
+          ? { ...conversation, unreadCount: 0 }
+          : conversation;
+      const list = existing
+        ? state.conversations.map((c) => (c.id === conversation.id ? merged : c))
+        : [...state.conversations, merged];
+      return { conversations: sortConversations(list) };
+    }),
+  setActiveConversation: (activeConversationId) =>
+    set((state) => ({
+      activeConversationId,
+      conversations: state.conversations.map((c) =>
+        c.id === activeConversationId ? { ...c, unreadCount: 0 } : c,
+      ),
+    })),
+  setMessages: (conversationId, messages, nextCursor) =>
+    set((state) => ({
+      messagesByConv: { ...state.messagesByConv, [conversationId]: messages },
+      nextCursorByConv: { ...state.nextCursorByConv, [conversationId]: nextCursor },
+    })),
+  prependMessages: (conversationId, messages, nextCursor) =>
+    set((state) => {
+      const existing = state.messagesByConv[conversationId] ?? [];
+      const known = new Set(existing.map((m) => m.id));
+      return {
+        messagesByConv: {
+          ...state.messagesByConv,
+          [conversationId]: [...messages.filter((m) => !known.has(m.id)), ...existing],
+        },
+        nextCursorByConv: { ...state.nextCursorByConv, [conversationId]: nextCursor },
+      };
+    }),
+  addMessage: (message) =>
+    set((state) => {
+      const existing = state.messagesByConv[message.conversationId] ?? [];
+      if (existing.some((m) => m.id === message.id)) return state;
+      return {
+        messagesByConv: {
+          ...state.messagesByConv,
+          [message.conversationId]: [...existing, message],
+        },
+      };
+    }),
+  replaceTempMessage: (clientTempId, message) =>
+    set((state) => {
+      const existing = state.messagesByConv[message.conversationId] ?? [];
+      const withoutTemp = existing.filter((m) => m.clientTempId !== clientTempId);
+      const alreadyThere = withoutTemp.some((m) => m.id === message.id);
+      return {
+        messagesByConv: {
+          ...state.messagesByConv,
+          [message.conversationId]: alreadyThere ? withoutTemp : [...withoutTemp, message],
+        },
+      };
+    }),
+  markTempFailed: (clientTempId) =>
+    set((state) => {
+      const messagesByConv = { ...state.messagesByConv };
+      for (const [convId, messages] of Object.entries(messagesByConv)) {
+        messagesByConv[convId] = messages.map((m) =>
+          m.clientTempId === clientTempId ? { ...m, status: 'failed' as const } : m,
+        );
+      }
+      return { messagesByConv };
+    }),
+  updateMessage: (message) =>
+    set((state) => {
+      const existing = state.messagesByConv[message.conversationId];
+      if (!existing) return state;
+      return {
+        messagesByConv: {
+          ...state.messagesByConv,
+          [message.conversationId]: existing.map((m) => (m.id === message.id ? message : m)),
+        },
+      };
+    }),
+  setTyping: (conversationId, userId, isTyping) =>
+    set((state) => {
+      const current = state.typingByConv[conversationId] ?? [];
+      const next = isTyping
+        ? [...new Set([...current, userId])]
+        : current.filter((id) => id !== userId);
+      return { typingByConv: { ...state.typingByConv, [conversationId]: next } };
+    }),
+  setOnlineSnapshot: (onlineUserIds) => set({ onlineUserIds }),
+  setPresence: (userId, online, lastSeenAt) =>
+    set((state) => ({
+      onlineUserIds: online
+        ? [...new Set([...state.onlineUserIds, userId])]
+        : state.onlineUserIds.filter((id) => id !== userId),
+      lastSeenByUser: lastSeenAt
+        ? { ...state.lastSeenByUser, [userId]: lastSeenAt }
+        : state.lastSeenByUser,
+    })),
+  reset: () =>
+    set({
+      me: null,
+      conversations: [],
+      messagesByConv: {},
+      nextCursorByConv: {},
+      activeConversationId: null,
+      typingByConv: {},
+      onlineUserIds: [],
+      lastSeenByUser: {},
+    }),
+}));
