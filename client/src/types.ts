@@ -1,4 +1,4 @@
-export type MessageType = 'text' | 'image' | 'voice' | 'gif' | 'file' | 'system';
+export type MessageType = 'text' | 'image' | 'voice' | 'gif' | 'file' | 'system' | 'flow';
 
 export interface MediaMeta {
   width?: number;
@@ -83,4 +83,16 @@ export interface GifDTO {
 export interface ClientMessage extends MessageDTO {
   clientTempId?: string;
   status?: 'sending' | 'failed';
+}
+
+/* ---------------- Phase 3: Flow AI ---------------- */
+
+export interface FlowActionItem {
+  text: string;
+  owner: string | null;
+}
+
+export interface FlowTranslation {
+  translation: string;
+  sourceLanguage: string | null;
 }
