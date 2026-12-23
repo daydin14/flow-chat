@@ -31,6 +31,19 @@ export function StarredModal({ onClose, onOpenConversation }: StarredModalProps)
         <p className="text-xs opacity-60">Only you can see these.</p>
         <div className="mt-3 max-h-96 overflow-y-auto">
           {query.isLoading && <p className="py-4 text-sm opacity-60">Loading…</p>}
+          {query.isError && (
+            <div className="py-4">
+              <p className="text-sm font-medium text-error">
+                Couldn't load starred messages.
+              </p>
+              <button
+                className="btn btn-outline btn-sm mt-2"
+                onClick={() => void query.refetch()}
+              >
+                Try again
+              </button>
+            </div>
+          )}
           {query.data?.messages.length === 0 && (
             <p className="py-4 text-sm opacity-60">
               No starred messages yet. Tap a message and choose Star to save it here.
