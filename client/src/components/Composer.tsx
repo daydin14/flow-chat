@@ -294,9 +294,9 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
   };
 
   return (
-    <div className="relative border-t border-base-300 px-3 py-2">
+    <div className="relative px-3 pt-1 pb-3 sm:px-4 sm:pb-4">
       {panel && (
-        <div className="absolute bottom-full left-3 z-20 mb-2">
+        <div className="pop-in absolute bottom-full left-3 z-20 mb-1 sm:left-4">
           {panel === 'emoji' ? (
             <EmojiPicker onPick={insertEmoji} />
           ) : (
@@ -305,10 +305,11 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
         </div>
       )}
       {replyTo && (
-        <div className="mb-2 flex items-center gap-2 rounded bg-base-200 px-3 py-2 text-sm">
+        <div className="pop-in mb-2 flex items-center gap-2 rounded-3xl bg-base-100/90 px-4 py-2.5 text-sm shadow-md ring-1 ring-base-300/60 backdrop-blur">
+          <span className="flow-gradient h-8 w-1 shrink-0 rounded-full" />
           <div className="min-w-0 flex-1">
             <div className="font-semibold">Replying to {replyToSenderName ?? 'message'}</div>
-            <div className="truncate opacity-70">
+            <div className="truncate text-base-content/60">
               {replyTo.type === 'image'
                 ? '📷 Photo'
                 : replyTo.type === 'voice'
@@ -318,28 +319,38 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
                     : replyTo.body}
             </div>
           </div>
-          <button className="btn btn-ghost btn-xs" onClick={onClearReply} aria-label="Cancel reply">
+          <button
+            className="btn btn-ghost btn-circle btn-xs"
+            onClick={onClearReply}
+            aria-label="Cancel reply"
+          >
             ✕
           </button>
         </div>
       )}
-      {error && <div className="mb-2 text-sm text-error">{error}</div>}
+      {error && (
+        <div className="mb-2 rounded-2xl bg-error/10 px-4 py-2 text-sm font-medium text-error ring-1 ring-error/20">
+          {error}
+        </div>
+      )}
 
       {recording ? (
-        <div className="flex items-center gap-3 py-1">
-          <span className="relative flex h-3 w-3">
+        <div className="pop-in flex items-center gap-3 rounded-full bg-base-100 py-2 pr-2 pl-5 shadow-lg ring-1 ring-error/30">
+          <span className="relative flex h-3 w-3 shrink-0">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-error opacity-75" />
             <span className="relative inline-flex h-3 w-3 rounded-full bg-error" />
           </span>
-          <span className="font-mono tabular-nums">
+          <span className="font-mono font-semibold tabular-nums">
             {Math.floor(recordSeconds / 60)}:{String(recordSeconds % 60).padStart(2, '0')}
           </span>
-          <span className="flex-1 text-sm opacity-60">Recording voice note…</span>
+          <span className="flex-1 truncate text-sm text-base-content/55">
+            Recording voice note…
+          </span>
           <button className="btn btn-ghost btn-sm" onClick={cancelRecording}>
             Cancel
           </button>
           <button
-            className="btn btn-primary btn-circle"
+            className="flow-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-md shadow-indigo-500/30 transition-transform hover:scale-105 active:scale-95"
             onClick={() => recorderRef.current?.stop()}
             title="Send voice note"
           >
@@ -347,7 +358,7 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
           </button>
         </div>
       ) : (
-        <div className="flex items-end gap-1">
+        <div className="flex items-end gap-0.5 rounded-[1.75rem] bg-base-100 p-1.5 shadow-lg shadow-indigo-950/8 ring-1 ring-base-300/60 transition focus-within:ring-primary/40">
           <input
             ref={fileInputRef}
             type="file"
@@ -360,14 +371,16 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
             }}
           />
           <button
-            className={`btn btn-ghost btn-circle ${panel === 'emoji' ? 'btn-active' : ''}`}
+            className={`btn btn-ghost btn-circle btn-sm mb-0.5 shrink-0 text-lg ${
+              panel === 'emoji' ? 'bg-primary/12' : ''
+            }`}
             onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')}
             title="Emoji"
           >
             😀
           </button>
           <button
-            className="btn btn-ghost btn-circle"
+            className="btn btn-ghost btn-circle btn-sm mb-0.5 shrink-0"
             onClick={() => fileInputRef.current?.click()}
             disabled={sendingMedia}
             title="Send a photo"
@@ -376,7 +389,9 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
           </button>
           {gifConfigured && (
             <button
-              className={`btn btn-ghost btn-circle text-xs font-bold ${panel === 'gif' ? 'btn-active' : ''}`}
+              className={`btn btn-ghost btn-circle btn-sm mb-0.5 shrink-0 text-[11px] font-extrabold tracking-wide ${
+                panel === 'gif' ? 'bg-primary/12 text-primary' : ''
+              }`}
               onClick={() => setPanel(panel === 'gif' ? null : 'gif')}
               title="Send a GIF"
             >
@@ -385,7 +400,7 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
           )}
           <textarea
             ref={textareaRef}
-            className="textarea textarea-bordered max-h-32 flex-1 resize-none"
+            className="max-h-32 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[0.95rem] leading-relaxed outline-none placeholder:text-base-content/40"
             rows={1}
             placeholder="Message…"
             value={text}
@@ -398,15 +413,21 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
             }}
           />
           {text.trim() ? (
-            <button className="btn btn-primary btn-circle" onClick={handleSend} title="Send">
+            <button
+              className="flow-gradient mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-md shadow-indigo-500/30 transition-transform hover:scale-105 active:scale-90"
+              onClick={handleSend}
+              title="Send"
+              aria-label="Send message"
+            >
               ➤
             </button>
           ) : (
             <button
-              className="btn btn-primary btn-circle"
+              className="flow-gradient mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-md shadow-indigo-500/30 transition-transform hover:scale-105 active:scale-90 disabled:opacity-50"
               onClick={() => void startRecording()}
               disabled={sendingMedia}
               title="Record a voice note"
+              aria-label="Record a voice note"
             >
               🎤
             </button>
