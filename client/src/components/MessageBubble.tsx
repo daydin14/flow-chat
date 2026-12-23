@@ -12,6 +12,7 @@ import { Avatar } from './Avatar';
 import { LinkPreviewCard, firstUrl } from './LinkPreviewCard';
 import { VoiceMessage } from './VoiceMessage';
 import { useChatStore } from '../stores/chatStore';
+import { toastError } from '../stores/toastStore';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
 
@@ -75,14 +76,18 @@ export function MessageBubble({
   const handleEdit = async () => {
     const body = window.prompt('Edit message', message.body ?? '');
     if (body && body.trim() && body !== message.body) {
-      await editMessage(message.id, body.trim()).catch(() => undefined);
+      await editMessage(message.id, body.trim()).catch(() =>
+        toastError("Couldn't edit message — try again."),
+      );
     }
     setShowActions(false);
   };
 
   const handleDelete = async () => {
     if (window.confirm('Delete this message for everyone?')) {
-      await deleteMessage(message.id).catch(() => undefined);
+      await deleteMessage(message.id).catch(() =>
+        toastError("Couldn't delete message — try again."),
+      );
     }
     setShowActions(false);
   };
@@ -203,7 +208,7 @@ export function MessageBubble({
             {lastOfGroup && (
               <div
                 className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${
-                  isMine ? 'text-white/75' : 'text-base-content/45'
+                  isMine ? 'text-white/85' : 'text-base-content/65'
                 } ${mediaOnly ? 'px-2 pb-1' : ''}`}
               >
                 {message.pinnedAt && !deleted && <span title="Pinned">📌</span>}
@@ -216,7 +221,7 @@ export function MessageBubble({
 
             {hasReactions && (
               <div
-                className={`absolute -bottom-3 flex gap-1 ${isMine ? 'right-2' : 'left-2'}`}
+                className={`absolute -bottom-3.5 z-10 flex gap-1 ${isMine ? 'right-2' : 'left-2'}`}
               >
                 {Object.entries(reactionCounts).map(([emoji, count]) => (
                   <span
@@ -239,7 +244,7 @@ export function MessageBubble({
 
           {showActions && !deleted && (
             <div
-              className={`pop-in mt-2 flex flex-wrap items-center gap-0.5 rounded-full bg-base-100/95 px-1.5 py-1 shadow-lg ring-1 ring-base-300/60 backdrop-blur ${
+              className={`pop-in ${hasReactions ? 'mt-5' : 'mt-2'} flex flex-wrap items-center gap-0.5 rounded-full bg-base-100/95 px-1.5 py-1 shadow-lg ring-1 ring-base-300/60 backdrop-blur ${
                 isMine ? 'flex-row-reverse' : ''
               }`}
             >
@@ -248,7 +253,9 @@ export function MessageBubble({
                   key={emoji}
                   className="rounded-full px-1.5 py-0.5 text-base transition-transform hover:scale-125"
                   onClick={() => {
-                    void reactToMessage(message.id, emoji).catch(() => undefined);
+                    void reactToMessage(message.id, emoji).catch(() =>
+                      toastError("Couldn't add reaction — try again."),
+                    );
                     setShowActions(false);
                   }}
                 >
@@ -268,7 +275,13 @@ export function MessageBubble({
               <button
                 className="btn btn-ghost btn-xs"
                 onClick={() => {
-                  void pinMessage(message.id, !message.pinnedAt).catch(() => undefined);
+                  void pinMessage(message.id, !message.pinnedAt).catch(() =>
+                    toastError(
+                      message.pinnedAt
+                        ? "Couldn't unpin message — try again."
+                        : "Couldn't pin message — try again.",
+                    ),
+                  );
                   setShowActions(false);
                 }}
               >
@@ -277,7 +290,13 @@ export function MessageBubble({
               <button
                 className="btn btn-ghost btn-xs"
                 onClick={() => {
-                  void starMessage(message.id, !message.starredByMe).catch(() => undefined);
+                  void starMessage(message.id, !message.starredByMe).catch(() =>
+                    toastError(
+                      message.starredByMe
+                        ? "Couldn't unstar message — try again."
+                        : "Couldn't star message — try again."
+                    ),
+                  );
                   setShowActions(false);
                 }}
               >

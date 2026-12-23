@@ -42,6 +42,7 @@ export function SearchPanel({ conversationId, nameById, onJump, onClose }: Searc
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     const q = query.trim();
@@ -49,6 +50,7 @@ export function SearchPanel({ conversationId, nameById, onJump, onClose }: Searc
       setResults([]);
       setNextCursor(null);
       setSearched(false);
+      setError(false);
       return;
     }
     let cancelled = false;
@@ -60,8 +62,13 @@ export function SearchPanel({ conversationId, nameById, onJump, onClose }: Searc
         setResults(data.messages);
         setNextCursor(data.nextCursor);
         setSearched(true);
+        setError(false);
       } catch {
-        if (!cancelled) setResults([]);
+        if (!cancelled) {
+          setResults([]);
+          setSearched(false);
+          setError(true);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -79,6 +86,8 @@ export function SearchPanel({ conversationId, nameById, onJump, onClose }: Searc
       const data = await api.searchMessages(conversationId, query.trim(), nextCursor);
       setResults((prev) => [...prev, ...data.messages]);
       setNextCursor(data.nextCursor);
+    } catch {
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -100,6 +109,11 @@ export function SearchPanel({ conversationId, nameById, onJump, onClose }: Searc
       </div>
       {loading && results.length === 0 && (
         <p className="py-2 text-sm opacity-60">Searching…</p>
+      )}
+      {error && !loading && (
+        <p className="py-2 text-sm font-medium text-error">
+          Search failed — the server may be waking up. Try again in a moment.
+        </p>
       )}
       {searched && !loading && results.length === 0 && (
         <p className="py-2 text-sm opacity-60">No messages match “{query.trim()}”.</p>

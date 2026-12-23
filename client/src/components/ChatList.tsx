@@ -41,7 +41,7 @@ export function ChatList({ onSelect, onNewChat, onProfile, onStarred }: ChatList
   return (
     <div className="flex h-full flex-col bg-base-100">
       <header className="glass z-10 px-4 pt-4 pb-3 shadow-[0_1px_0_0] shadow-base-300/50">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <button
             onClick={onProfile}
             className="shrink-0 rounded-full transition-transform hover:scale-105"
@@ -50,7 +50,7 @@ export function ChatList({ onSelect, onNewChat, onProfile, onStarred }: ChatList
             <Avatar name={me.displayName} avatarUrl={me.avatarUrl} />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="flow-gradient-text truncate text-lg leading-tight font-bold">
+            <h1 className="flow-gradient-text text-base leading-tight font-bold whitespace-nowrap">
               Dave's Flow Chat
             </h1>
             <p className="truncate text-xs text-base-content/55">{me.displayName}</p>
@@ -64,7 +64,7 @@ export function ChatList({ onSelect, onNewChat, onProfile, onStarred }: ChatList
             ⭐
           </button>
           <button
-            className="btn btn-primary btn-sm shadow-md shadow-indigo-500/25 transition-transform hover:scale-[1.03] active:scale-95"
+            className="btn btn-primary btn-sm shrink-0 px-3 shadow-md shadow-indigo-500/25 transition-transform hover:scale-[1.03] active:scale-95"
             onClick={onNewChat}
           >
             New chat
@@ -73,7 +73,7 @@ export function ChatList({ onSelect, onNewChat, onProfile, onStarred }: ChatList
         <label className="mt-3 flex items-center gap-2 rounded-full bg-base-200/80 px-3.5 py-2 ring-1 ring-transparent transition focus-within:bg-base-100 focus-within:ring-primary/40">
           <span className="text-sm opacity-50">🔍</span>
           <input
-            className="w-full bg-transparent text-sm outline-none placeholder:text-base-content/40"
+            className="w-full bg-transparent text-sm outline-none placeholder:text-base-content/55"
             placeholder="Search chats…"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}

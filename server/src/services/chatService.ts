@@ -35,6 +35,9 @@ export async function unreadCountFor(conversationId: string, userId: string): Pr
     conversationId: oid(conversationId),
     senderId: { $ne: oid(userId) },
     'readBy.userId': { $ne: oid(userId) },
+    // System notices and deleted messages never count as unread.
+    type: { $ne: 'system' },
+    deletedAt: null,
   });
 }
 
@@ -71,6 +74,7 @@ export async function getConversationDTO(
  *  under concurrent requests. */
 export async function findOrCreateDirect(userId: string, otherUserId: string) {
   if (userId === otherUserId) throw new HttpError(400, 'Cannot start a chat with yourself');
+  if (!Types.ObjectId.isValid(otherUserId)) throw new HttpError(404, 'User not found');
   const other = await User.findById(otherUserId).lean();
   if (!other) throw new HttpError(404, 'User not found');
 
@@ -99,6 +103,9 @@ export async function findOrCreateDirect(userId: string, otherUserId: string) {
 export async function createGroup(userId: string, name: string, participantIds: string[]) {
   const unique = [...new Set([userId, ...participantIds])];
   if (unique.length < 2) throw new HttpError(400, 'A group needs at least one other member');
+  if (unique.some((id) => !Types.ObjectId.isValid(id))) {
+    throw new HttpError(404, 'One or more users not found');
+  }
   const found = await User.countDocuments({ _id: { $in: unique.map(oid) } });
   if (found !== unique.length) throw new HttpError(404, 'One or more users not found');
 
@@ -159,6 +166,15 @@ export async function saveMessage(
   deliveredToUserIds: string[],
 ): Promise<MessageDTO> {
   const conversation = await requireParticipant(input.conversationId, senderId);
+  if (input.replyToId) {
+    if (!Types.ObjectId.isValid(input.replyToId)) {
+      throw new HttpError(400, 'Invalid replyToId');
+    }
+    const target = await Message.findById(input.replyToId).select('conversationId').lean();
+    if (!target || String(target.conversationId) !== input.conversationId) {
+      throw new HttpError(400, 'Reply target is not in this conversation');
+    }
+  }
   const now = new Date();
   const doc = await Message.create({
     conversationId: oid(input.conversationId),
@@ -206,6 +222,8 @@ export async function markConversationRead(
     conversationId: oid(conversationId),
     senderId: { $ne: oid(userId) },
     'readBy.userId': { $ne: oid(userId) },
+    type: { $ne: 'system' },
+    deletedAt: null,
   };
   if (upToMessageId) {
     if (!Types.ObjectId.isValid(upToMessageId)) throw new HttpError(400, 'Invalid message id');
@@ -268,9 +286,17 @@ export async function listPinnedMessages(
   return docs.map((m) => toMessageDTO(m, userId));
 }
 
-/** The viewer's starred messages across all their conversations. */
+/** The viewer's starred messages across conversations they still belong to
+ *  (leaving/being removed revokes access to that history, stars included). */
 export async function listStarredMessages(userId: string): Promise<MessageDTO[]> {
-  const docs = await Message.find({ starredBy: oid(userId), deletedAt: null })
+  const myConversations = await Conversation.find({ participantIds: oid(userId) })
+    .select('_id')
+    .lean();
+  const docs = await Message.find({
+    starredBy: oid(userId),
+    deletedAt: null,
+    conversationId: { $in: myConversations.map((c) => c._id) },
+  })
     .sort({ sentAt: -1 })
     .limit(100)
     .lean();
@@ -452,6 +478,9 @@ export async function addGroupMembers(
   const existing = new Set(conversation.participantIds.map(String));
   const toAdd = [...new Set(newMemberIds)].filter((id) => !existing.has(id));
   if (toAdd.length === 0) throw new HttpError(400, 'Those users are already in the group');
+  if (toAdd.some((id) => !Types.ObjectId.isValid(id))) {
+    throw new HttpError(404, 'One or more users not found');
+  }
   const found = await User.find({ _id: { $in: toAdd.map(oid) } })
     .select('displayName')
     .lean();

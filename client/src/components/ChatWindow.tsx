@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { formatLastSeen } from '../lib/format';
 import { markRead, pinMessage } from '../lib/socket';
+import { toastError } from '../stores/toastStore';
 import { useChatStore } from '../stores/chatStore';
 import type { ClientMessage, ConversationDTO, MessageDTO } from '../types';
 import { Avatar } from './Avatar';
@@ -60,12 +61,12 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
         const last = history[history.length - 1];
         if (last) void markRead(conversation.id, last.id).catch(() => undefined);
       })
-      .catch(() => undefined)
+      .catch(() => toastError("Couldn't load messages — check your connection and reopen the chat."))
       .finally(() => setLoading(false));
     api
       .listPinned(conversation.id)
       .then(({ messages: pinnedMessages }) => setPinned(conversation.id, pinnedMessages))
-      .catch(() => undefined);
+      .catch(() => toastError("Couldn't load pinned messages."));
   }, [conversation.id, setMessages, setPinned]);
 
   // Keep pinned to the bottom as messages arrive (unless user scrolled up
@@ -296,7 +297,11 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
                 </button>
                 <button
                   className="btn btn-ghost btn-xs"
-                  onClick={() => void pinMessage(message.id, false).catch(() => undefined)}
+                  onClick={() =>
+                      void pinMessage(message.id, false).catch(() =>
+                        toastError("Couldn't unpin message — try again."),
+                      )
+                    }
                 >
                   Unpin
                 </button>

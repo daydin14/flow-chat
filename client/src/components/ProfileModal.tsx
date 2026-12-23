@@ -109,19 +109,19 @@ export function ProfileModal({ onClose }: ProfileModalProps) {
           </label>
         </div>
 
-        <label className="form-control mt-4">
-          <span className="label-text mb-1">Display name</span>
+        <label className="mt-4 block">
+          <span className="mb-1 block text-sm font-medium">Display name</span>
           <input
-            className="input"
+            className="input w-full"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             maxLength={80}
           />
         </label>
-        <label className="form-control mt-3">
-          <span className="label-text mb-1">About</span>
+        <label className="mt-3 block">
+          <span className="mb-1 block text-sm font-medium">About</span>
           <input
-            className="input"
+            className="input w-full"
             value={about}
             onChange={(e) => setAbout(e.target.value)}
             placeholder="Hey there! I'm using Dave's Flow Chat"

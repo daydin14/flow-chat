@@ -67,6 +67,18 @@ export function createApp(): { app: express.Express; httpServer: HttpServer } {
       res.status(err.status).json({ error: err.message });
       return;
     }
+    // express.json() failures (malformed JSON, body too large) carry a
+    // 4xx status — surface that instead of a generic 500.
+    const status =
+      typeof err === 'object' && err !== null && 'status' in err
+        ? (err as { status?: unknown }).status
+        : undefined;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      res.status(status).json({
+        error: status === 413 ? 'Request body too large' : 'Malformed request body',
+      });
+      return;
+    }
     console.error(err);
     res.status(500).json({ error: 'Internal server error' });
   });

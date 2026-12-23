@@ -4,6 +4,7 @@ import { ChatWindow } from '../components/ChatWindow';
 import { NewChatModal } from '../components/NewChatModal';
 import { ProfileModal } from '../components/ProfileModal';
 import { StarredModal } from '../components/StarredModal';
+import { Toasts } from '../components/Toasts';
 import { useChatStore } from '../stores/chatStore';
 
 export function Chat() {
@@ -61,6 +62,7 @@ export function Chat() {
         </main>
       </div>
 
+      <Toasts />
       {showNewChat && (
         <NewChatModal
           onClose={() => setShowNewChat(false)}

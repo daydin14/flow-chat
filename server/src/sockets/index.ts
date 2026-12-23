@@ -1,5 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
+import { Types } from 'mongoose';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { verifyIdToken } from '../lib/firebaseAdmin.js';
@@ -98,27 +99,13 @@ export function createSocketServer(httpServer: HttpServer): Server {
     }
   });
 
-  io.on('connection', async (socket: Socket) => {
+  io.on('connection', (socket: Socket) => {
     const userId = (socket.data as SocketData).userId;
     socket.join(`user:${userId}`);
 
-    const conversations = await Conversation.find({ participantIds: userId })
-      .select('_id')
-      .lean();
-    for (const c of conversations) socket.join(`conv:${String(c._id)}`);
-
-    const cameOnline = addSocket(userId, socket.id);
-    const peers = await coParticipantIds(userId);
-    // Snapshot of who is online right now, for this socket only.
-    socket.emit('presence:snapshot', {
-      onlineUserIds: onlineAmong(peers),
-    });
-    if (cameOnline) {
-      for (const peerId of peers) {
-        io.to(`user:${peerId}`).emit('presence', { userId, online: true, lastSeenAt: null });
-      }
-    }
-
+    // Register handlers synchronously, before any await: a client that emits
+    // immediately on connect must not have its first events dropped while
+    // room joins / presence lookups are still in flight.
     const fail = (ack: Ack<never> | undefined, err: unknown) => {
       const message = err instanceof HttpError ? err.message : 'Something went wrong';
       if (typeof ack === 'function') ack({ ok: false, error: message });
@@ -206,6 +193,7 @@ export function createSocketServer(httpServer: HttpServer): Server {
     socket.on('message:react', async (payload: unknown, ack?: Ack<unknown>) => {
       try {
         const { messageId, emoji } = reactSchema.parse(payload);
+        if (!Types.ObjectId.isValid(messageId)) throw new HttpError(404, 'Message not found');
         const message = await Message.findById(messageId);
         if (!message) throw new HttpError(404, 'Message not found');
         await requireParticipant(String(message.conversationId), userId);
@@ -226,8 +214,10 @@ export function createSocketServer(httpServer: HttpServer): Server {
     socket.on('message:edit', async (payload: unknown, ack?: Ack<unknown>) => {
       try {
         const { messageId, body } = editSchema.parse(payload);
+        if (!Types.ObjectId.isValid(messageId)) throw new HttpError(404, 'Message not found');
         const message = await Message.findById(messageId);
         if (!message) throw new HttpError(404, 'Message not found');
+        await requireParticipant(String(message.conversationId), userId);
         if (String(message.senderId) !== userId) {
           throw new HttpError(403, 'You can only edit your own messages');
         }
@@ -246,8 +236,10 @@ export function createSocketServer(httpServer: HttpServer): Server {
     socket.on('message:delete', async (payload: unknown, ack?: Ack<unknown>) => {
       try {
         const { messageId } = deleteSchema.parse(payload);
+        if (!Types.ObjectId.isValid(messageId)) throw new HttpError(404, 'Message not found');
         const message = await Message.findById(messageId);
         if (!message) throw new HttpError(404, 'Message not found');
+        await requireParticipant(String(message.conversationId), userId);
         if (String(message.senderId) !== userId) {
           throw new HttpError(403, 'You can only delete your own messages');
         }
@@ -292,8 +284,12 @@ export function createSocketServer(httpServer: HttpServer): Server {
       const wentOffline = removeSocket(userId, socket.id);
       if (!wentOffline || isOnline(userId)) return;
       const lastSeenAt = new Date();
-      await User.updateOne({ _id: userId }, { $set: { lastSeenAt } });
-      const peersNow = await coParticipantIds(userId);
+      try {
+        await User.updateOne({ _id: userId }, { $set: { lastSeenAt } });
+      } catch {
+        // Presence is best-effort; a DB hiccup here must not crash the server.
+      }
+      const peersNow = await coParticipantIds(userId).catch(() => [] as string[]);
       for (const peerId of peersNow) {
         io.to(`user:${peerId}`).emit('presence', {
           userId,
@@ -302,6 +298,26 @@ export function createSocketServer(httpServer: HttpServer): Server {
         });
       }
     });
+
+    // Async init after handlers are live: join conversation rooms, presence.
+    void (async () => {
+      const conversations = await Conversation.find({ participantIds: userId })
+        .select('_id')
+        .lean();
+      for (const c of conversations) socket.join(`conv:${String(c._id)}`);
+
+      const cameOnline = addSocket(userId, socket.id);
+      const peers = await coParticipantIds(userId);
+      // Snapshot of who is online right now, for this socket only.
+      socket.emit('presence:snapshot', {
+        onlineUserIds: onlineAmong(peers),
+      });
+      if (cameOnline) {
+        for (const peerId of peers) {
+          io.to(`user:${peerId}`).emit('presence', { userId, online: true, lastSeenAt: null });
+        }
+      }
+    })().catch(() => undefined);
   });
 
   return io;
