@@ -15,6 +15,7 @@ interface ConversationLike {
   type: 'direct' | 'group';
   name?: string | null;
   avatarUrl?: string | null;
+  createdBy?: unknown;
   lastMessage?: {
     messageId: unknown;
     senderId: unknown;
@@ -37,6 +38,7 @@ interface MessageLike {
     durationSec?: number | null;
     sizeBytes?: number | null;
     mimeType?: string | null;
+    peaks?: number[] | null;
   } | null;
   replyToId?: unknown;
   reactions: { userId: unknown; emoji: string }[];
@@ -44,6 +46,9 @@ interface MessageLike {
   deliveredTo: { userId: unknown; deliveredAt: Date }[];
   editedAt?: Date | null;
   deletedAt?: Date | null;
+  pinnedAt?: Date | null;
+  pinnedBy?: unknown;
+  starredBy?: unknown[];
   sentAt: Date;
 }
 
@@ -72,6 +77,7 @@ export function toConversationDTO(
     name: conversation.name ?? null,
     avatarUrl: conversation.avatarUrl ?? null,
     participants: participants.map(toUserDTO),
+    createdBy: conversation.createdBy ? id(conversation.createdBy) : '',
     lastMessage: conversation.lastMessage
       ? {
           messageId: id(conversation.lastMessage.messageId),
@@ -85,7 +91,11 @@ export function toConversationDTO(
   };
 }
 
-export function toMessageDTO(message: MessageLike): MessageDTO {
+/**
+ * @param viewerId When given, the DTO carries the viewer's private
+ * `starredByMe`. Room-wide broadcasts omit it so star state never leaks.
+ */
+export function toMessageDTO(message: MessageLike, viewerId?: string): MessageDTO {
   const deleted = Boolean(message.deletedAt);
   return {
     id: id(message._id),
@@ -103,6 +113,7 @@ export function toMessageDTO(message: MessageLike): MessageDTO {
             durationSec: message.mediaMeta.durationSec ?? undefined,
             sizeBytes: message.mediaMeta.sizeBytes ?? undefined,
             mimeType: message.mediaMeta.mimeType ?? undefined,
+            peaks: message.mediaMeta.peaks ?? undefined,
           },
     replyToId: message.replyToId ? id(message.replyToId) : null,
     reactions: message.reactions.map((r) => ({ userId: id(r.userId), emoji: r.emoji })),
@@ -113,6 +124,11 @@ export function toMessageDTO(message: MessageLike): MessageDTO {
     })),
     editedAt: message.editedAt ? iso(message.editedAt) : null,
     deletedAt: message.deletedAt ? iso(message.deletedAt) : null,
+    pinnedAt: !deleted && message.pinnedAt ? iso(message.pinnedAt) : null,
+    pinnedBy: !deleted && message.pinnedBy ? id(message.pinnedBy) : null,
+    ...(viewerId !== undefined
+      ? { starredByMe: (message.starredBy ?? []).some((u) => id(u) === viewerId) }
+      : {}),
     sentAt: iso(message.sentAt),
   };
 }
