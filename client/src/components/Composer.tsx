@@ -43,6 +43,7 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
   const addMessage = useChatStore((s) => s.addMessage);
   const replaceTempMessage = useChatStore((s) => s.replaceTempMessage);
   const markTempFailed = useChatStore((s) => s.markTempFailed);
+  const applyLocalPreview = useChatStore((s) => s.applyLocalPreview);
 
   const [text, setText] = useState('');
   const [panel, setPanel] = useState<Panel>(null);
@@ -140,6 +141,7 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
       sentAt: new Date().toISOString(),
     };
     addMessage(temp);
+    applyLocalPreview(temp);
     try {
       const { message } = await sendMessage({
         conversationId,
@@ -423,7 +425,7 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
             </button>
           ) : (
             <button
-              className="flow-gradient mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-md shadow-indigo-500/30 transition-transform hover:scale-105 active:scale-90 disabled:opacity-50"
+              className="btn btn-ghost btn-circle mb-0.5 h-10 w-10 shrink-0 text-lg transition-transform hover:scale-105 active:scale-90 disabled:opacity-50"
               onClick={() => void startRecording()}
               disabled={sendingMedia}
               title="Record a voice note"
