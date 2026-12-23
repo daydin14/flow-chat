@@ -88,6 +88,10 @@ export function messagePreview(type: string, body: string | null | undefined): s
   if (type === 'voice') return '🎤 Voice message';
   if (type === 'gif') return 'GIF';
   if (type === 'file') return '📎 File';
+  if (type === 'flow') {
+    const t = (body ?? '').trim();
+    return t.length > 114 ? `✨ ${t.slice(0, 111)}…` : `✨ ${t}`;
+  }
   const text = (body ?? '').trim();
   return text.length > 120 ? `${text.slice(0, 117)}…` : text;
 }
