@@ -18,9 +18,10 @@ interface ChatListProps {
   onSelect: (conversationId: string) => void;
   onNewChat: () => void;
   onProfile: () => void;
+  onStarred: () => void;
 }
 
-export function ChatList({ onSelect, onNewChat, onProfile }: ChatListProps) {
+export function ChatList({ onSelect, onNewChat, onProfile, onStarred }: ChatListProps) {
   const me = useChatStore((s) => s.me);
   const conversations = useChatStore((s) => s.conversations);
   const activeId = useChatStore((s) => s.activeConversationId);
@@ -39,6 +40,14 @@ export function ChatList({ onSelect, onNewChat, onProfile }: ChatListProps) {
           <h1 className="truncate font-bold">Dave's Flow Chat</h1>
           <p className="truncate text-xs opacity-60">{me.displayName}</p>
         </div>
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={onStarred}
+          title="Starred messages"
+          aria-label="Starred messages"
+        >
+          ⭐
+        </button>
         <button className="btn btn-primary btn-sm" onClick={onNewChat}>
           New chat
         </button>
