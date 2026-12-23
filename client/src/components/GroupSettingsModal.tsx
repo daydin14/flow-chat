@@ -92,8 +92,8 @@ export function GroupSettingsModal({ conversation, onClose }: GroupSettingsModal
 
   return (
     <dialog className="modal modal-open">
-      <div className="modal-box max-h-[90vh] overflow-y-auto">
-        <h3 className="text-lg font-bold">Group settings</h3>
+      <div className="modal-box pop-in max-h-[90vh] overflow-y-auto">
+        <h3 className="text-xl font-bold tracking-tight">Group settings</h3>
 
         <div className="mt-4 flex items-center gap-4">
           <Avatar name={conversation.name ?? 'Group'} avatarUrl={conversation.avatarUrl} size="lg" />
@@ -116,7 +116,7 @@ export function GroupSettingsModal({ conversation, onClose }: GroupSettingsModal
           <span className="label-text mb-1">Group name</span>
           <div className="flex gap-2">
             <input
-              className="input input-bordered flex-1"
+              className="input flex-1"
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
@@ -136,14 +136,14 @@ export function GroupSettingsModal({ conversation, onClose }: GroupSettingsModal
         </h4>
         <div className="mt-1">
           {conversation.participants.map((participant) => (
-            <div key={participant.id} className="flex items-center gap-3 py-1.5">
+            <div key={participant.id} className="flex items-center gap-3 rounded-2xl px-2 py-1.5 transition hover:bg-base-200/60">
               <Avatar name={participant.displayName} avatarUrl={participant.avatarUrl} size="sm" />
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">
                   {participant.displayName}
                   {participant.id === me.id ? ' (you)' : ''}
                   {participant.id === conversation.createdBy ? (
-                    <span className="badge badge-primary badge-xs ml-2">admin</span>
+                    <span className="ml-2 rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-bold text-primary">admin</span>
                   ) : null}
                 </div>
                 <div className="truncate text-xs opacity-60">{participant.email}</div>
@@ -163,7 +163,7 @@ export function GroupSettingsModal({ conversation, onClose }: GroupSettingsModal
 
         <h4 className="mt-5 font-semibold">Add members</h4>
         <input
-          className="input input-bordered mt-1 w-full"
+          className="input mt-1 w-full"
           placeholder="Search by name or email…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -174,7 +174,7 @@ export function GroupSettingsModal({ conversation, onClose }: GroupSettingsModal
             .map((user) => (
               <button
                 key={user.id}
-                className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-base-200"
+                className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition hover:bg-base-200/80"
                 disabled={busy}
                 onClick={() => void addMember(user.id)}
               >
@@ -183,7 +183,7 @@ export function GroupSettingsModal({ conversation, onClose }: GroupSettingsModal
                   <div className="truncate font-medium">{user.displayName}</div>
                   <div className="truncate text-xs opacity-60">{user.email}</div>
                 </div>
-                <span className="btn btn-ghost btn-xs">Add</span>
+                <span className="rounded-full bg-primary/12 px-3 py-1 text-xs font-semibold text-primary">Add</span>
               </button>
             ))}
         </div>
