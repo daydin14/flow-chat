@@ -1,5 +1,5 @@
 import { auth } from './firebase';
-import type { ConversationDTO, MessageDTO, UserDTO } from '../types';
+import type { ConversationDTO, GifDTO, LinkPreviewDTO, MessageDTO, UserDTO } from '../types';
 
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ??
   'http://localhost:4000';
@@ -79,22 +79,114 @@ export const api = {
     return request(`/api/conversations/${conversationId}/messages?${params}`);
   },
 
-  signUpload(): Promise<{
+  signUpload(resourceType: 'image' | 'video' = 'image'): Promise<{
     cloudName: string;
     apiKey: string;
     timestamp: number;
     folder: string;
     signature: string;
+    resourceType: 'image' | 'video';
   }> {
-    return request('/api/uploads/sign', { method: 'POST', body: '{}' });
+    return request('/api/uploads/sign', {
+      method: 'POST',
+      body: JSON.stringify({ resourceType }),
+    });
+  },
+
+  /* ---------------- Phase 2 ---------------- */
+
+  searchMessages(
+    conversationId: string,
+    q: string,
+    cursor?: string,
+  ): Promise<{ messages: MessageDTO[]; nextCursor: string | null }> {
+    const params = new URLSearchParams({ q, limit: '20' });
+    if (cursor) params.set('cursor', cursor);
+    return request(`/api/conversations/${conversationId}/messages/search?${params}`);
+  },
+
+  listPinned(conversationId: string): Promise<{ messages: MessageDTO[] }> {
+    return request(`/api/conversations/${conversationId}/pinned`);
+  },
+
+  listStarred(): Promise<{ messages: MessageDTO[] }> {
+    return request('/api/messages/starred');
+  },
+
+  linkPreview(url: string): Promise<{ preview: LinkPreviewDTO }> {
+    return request(`/api/link-preview?url=${encodeURIComponent(url)}`);
+  },
+
+  searchGifs(q: string): Promise<{ configured: boolean; results: GifDTO[] }> {
+    return request(`/api/gifs/search?q=${encodeURIComponent(q)}`);
+  },
+
+  featuredGifs(): Promise<{ configured: boolean; results: GifDTO[] }> {
+    return request('/api/gifs/featured');
+  },
+
+  updateGroup(
+    conversationId: string,
+    patch: { name?: string; avatarUrl?: string | null },
+  ): Promise<{ conversation: ConversationDTO }> {
+    return request(`/api/conversations/${conversationId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  addGroupMembers(
+    conversationId: string,
+    participantIds: string[],
+  ): Promise<{ conversation: ConversationDTO }> {
+    return request(`/api/conversations/${conversationId}/members`, {
+      method: 'POST',
+      body: JSON.stringify({ participantIds }),
+    });
+  },
+
+  removeGroupMember(
+    conversationId: string,
+    userId: string,
+  ): Promise<{ conversation: ConversationDTO }> {
+    return request(`/api/conversations/${conversationId}/members/${userId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  leaveGroup(conversationId: string): Promise<{ ok: boolean }> {
+    return request(`/api/conversations/${conversationId}/leave`, { method: 'POST', body: '{}' });
+  },
+
+  vapidPublicKey(): Promise<{ configured: boolean; publicKey: string | null }> {
+    return request('/api/push/vapid-public-key');
+  },
+
+  subscribePush(subscription: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+  }): Promise<{ ok: boolean }> {
+    return request('/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify(subscription),
+    });
+  },
+
+  unsubscribePush(endpoint: string): Promise<{ ok: boolean }> {
+    return request('/api/push/subscribe', {
+      method: 'DELETE',
+      body: JSON.stringify({ endpoint }),
+    });
   },
 };
 
-/** Uploads an image directly to Cloudinary with server-signed parameters. */
+/** Uploads an image directly to Cloudinary with server-signed parameters.
+ *  Throws the server's clear "media uploads are not configured" error when
+ *  Cloudinary env vars are unset — callers surface it to the user. */
 export async function uploadImage(
   file: File,
 ): Promise<{ url: string; width: number; height: number; sizeBytes: number }> {
-  const signed = await api.signUpload();
+  const signed = await api.signUpload('image');
   const form = new FormData();
   form.append('file', file);
   form.append('api_key', signed.apiKey);
@@ -114,4 +206,33 @@ export async function uploadImage(
     bytes: number;
   };
   return { url: data.secure_url, width: data.width, height: data.height, sizeBytes: data.bytes };
+}
+
+/**
+ * Uploads a recorded voice note. Cloudinary stores audio under the "video"
+ * resource type. Same graceful not-configured error as uploadImage.
+ */
+export async function uploadVoice(
+  blob: Blob,
+): Promise<{ url: string; sizeBytes: number; durationSec?: number }> {
+  const signed = await api.signUpload('video');
+  const form = new FormData();
+  const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+  form.append('file', blob, `voice-note.${ext}`);
+  form.append('api_key', signed.apiKey);
+  form.append('timestamp', String(signed.timestamp));
+  form.append('folder', signed.folder);
+  form.append('signature', signed.signature);
+
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${signed.cloudName}/video/upload`, {
+    method: 'POST',
+    body: form,
+  });
+  if (!res.ok) throw new Error('Voice note upload failed');
+  const data = (await res.json()) as {
+    secure_url: string;
+    bytes: number;
+    duration?: number;
+  };
+  return { url: data.secure_url, sizeBytes: data.bytes, durationSec: data.duration };
 }
