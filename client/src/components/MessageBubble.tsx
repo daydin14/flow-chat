@@ -8,17 +8,24 @@ import {
   reactToMessage,
   starMessage,
 } from '../lib/socket';
+import { Avatar } from './Avatar';
 import { LinkPreviewCard, firstUrl } from './LinkPreviewCard';
 import { VoiceMessage } from './VoiceMessage';
 import { useChatStore } from '../stores/chatStore';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
 
+export type GroupPosition = 'single' | 'first' | 'middle' | 'last';
+
 interface MessageBubbleProps {
   message: ClientMessage;
   isMine: boolean;
   senderName: string;
-  showSenderName: boolean;
+  senderAvatarUrl?: string | null;
+  /** True in group chats (sender names + avatars shown). */
+  isGroup: boolean;
+  /** Position within a run of consecutive messages from the same sender. */
+  groupPosition: GroupPosition;
   replyTo: ClientMessage | undefined;
   replyToSenderName: string | undefined;
   otherParticipantIds: string[];
@@ -36,7 +43,7 @@ function Ticks({ message, otherParticipantIds }: { message: ClientMessage; other
   const allDelivered =
     otherParticipantIds.length > 0 &&
     otherParticipantIds.every((id) => deliveredIds.has(id) || readIds.has(id));
-  if (allRead) return <span className="text-sky-400" title="Read">✓✓</span>;
+  if (allRead) return <span className="font-bold text-sky-300" title="Read">✓✓</span>;
   if (allDelivered) return <span title="Delivered">✓✓</span>;
   return <span title="Sent">✓</span>;
 }
@@ -45,7 +52,9 @@ export function MessageBubble({
   message,
   isMine,
   senderName,
-  showSenderName,
+  senderAvatarUrl,
+  isGroup,
+  groupPosition,
   replyTo,
   replyToSenderName,
   otherParticipantIds,
@@ -61,6 +70,7 @@ export function MessageBubble({
     return acc;
   }, {});
   const myReaction = me ? message.reactions.find((r) => r.userId === me.id)?.emoji : undefined;
+  const hasReactions = Object.keys(reactionCounts).length > 0;
 
   const handleEdit = async () => {
     const body = window.prompt('Edit message', message.body ?? '');
@@ -79,8 +89,8 @@ export function MessageBubble({
 
   if (message.type === 'system') {
     return (
-      <div className="flex justify-center py-1">
-        <span className="rounded-full bg-base-200 px-3 py-1 text-center text-xs opacity-80">
+      <div className="flex justify-center px-4 py-2">
+        <span className="rounded-full bg-base-100/70 px-3.5 py-1 text-center text-xs font-medium text-base-content/60 shadow-sm ring-1 ring-base-300/50 backdrop-blur">
           {message.body}
         </span>
       </div>
@@ -88,135 +98,205 @@ export function MessageBubble({
   }
 
   const previewUrl = !deleted && message.type === 'text' ? firstUrl(message.body) : null;
+  const firstOfGroup = groupPosition === 'single' || groupPosition === 'first';
+  const lastOfGroup = groupPosition === 'single' || groupPosition === 'last';
+
+  // Soft 1.35rem bubbles; the outer corners tighten inside a group and the
+  // bottom-outer corner becomes the little "tail" on the last bubble.
+  const corners = isMine
+    ? `rounded-l-[1.35rem] ${firstOfGroup ? 'rounded-tr-[1.35rem]' : 'rounded-tr-lg'} ${
+        lastOfGroup ? 'rounded-br-md' : 'rounded-br-lg'
+      }`
+    : `rounded-r-[1.35rem] ${firstOfGroup ? 'rounded-tl-[1.35rem]' : 'rounded-tl-lg'} ${
+        lastOfGroup ? 'rounded-bl-md' : 'rounded-bl-lg'
+      }`;
+
+  const mediaOnly =
+    !deleted &&
+    (message.type === 'image' || message.type === 'gif') &&
+    Boolean(message.mediaUrl) &&
+    !message.body &&
+    !replyTo;
 
   return (
     <div
       id={`msg-${message.id}`}
-      className={`chat scroll-mt-24 ${isMine ? 'chat-end' : 'chat-start'} ${
-        highlighted ? 'rounded-box bg-warning/20 transition-colors' : ''
+      className={`bubble-in scroll-mt-24 px-3 sm:px-4 ${firstOfGroup ? 'mt-3' : 'mt-0.5'} ${
+        hasReactions ? 'mb-3.5' : ''
       }`}
     >
-      {showSenderName && !isMine && <div className="chat-header text-xs opacity-60">{senderName}</div>}
-      <div
-        className={`chat-bubble relative ${isMine ? 'chat-bubble-primary' : ''} ${
-          message.status === 'failed' ? 'opacity-60' : ''
-        }`}
-        onClick={() => !deleted && !message.status && setShowActions((v) => !v)}
-      >
-        {replyTo && !deleted && (
-          <div className="mb-1 rounded bg-black/10 px-2 py-1 text-xs">
-            <div className="font-semibold">{replyToSenderName ?? 'Message'}</div>
-            <div className="truncate opacity-80">
-              {replyTo.deletedAt
-                ? 'This message was deleted'
-                : replyTo.type === 'image'
-                  ? '📷 Photo'
-                  : replyTo.type === 'voice'
-                    ? '🎤 Voice message'
-                    : replyTo.type === 'gif'
-                      ? 'GIF'
-                      : replyTo.body}
-            </div>
-          </div>
-        )}
-        {deleted ? (
-          <span className="italic opacity-70">This message was deleted</span>
-        ) : (
-          <>
-            {(message.type === 'image' || message.type === 'gif') && message.mediaUrl && (
-              <img
-                src={message.mediaUrl}
-                alt={message.type === 'gif' ? 'GIF' : 'Shared'}
-                className="mb-1 max-h-72 rounded-lg object-cover"
-                loading="lazy"
-              />
+      <div className={`flex items-end gap-2 ${isMine ? 'flex-row-reverse' : ''}`}>
+        {isGroup && !isMine && (
+          <span className="w-9 shrink-0">
+            {lastOfGroup && (
+              <Avatar name={senderName} avatarUrl={senderAvatarUrl ?? null} size="sm" />
             )}
-            {message.type === 'voice' && message.mediaUrl && (
-              <VoiceMessage
-                url={message.mediaUrl}
-                durationSec={message.mediaMeta?.durationSec}
-                peaks={message.mediaMeta?.peaks}
-              />
-            )}
-            {message.body && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
-            {previewUrl && <LinkPreviewCard url={previewUrl} />}
-          </>
+          </span>
         )}
-        <div className="mt-1 flex items-center justify-end gap-1 text-[11px] opacity-70">
-          {message.pinnedAt && !deleted && <span title="Pinned">📌</span>}
-          {message.starredByMe && !deleted && <span title="Starred by you">⭐</span>}
-          {message.editedAt && !deleted && <span>edited</span>}
-          <span>{formatTime(message.sentAt)}</span>
-          {isMine && <Ticks message={message} otherParticipantIds={otherParticipantIds} />}
-        </div>
-
-        {Object.keys(reactionCounts).length > 0 && (
-          <div className="absolute -bottom-3 right-2 flex gap-1">
-            {Object.entries(reactionCounts).map(([emoji, count]) => (
-              <span
-                key={emoji}
-                className={`badge badge-sm shadow ${myReaction === emoji ? 'badge-primary' : 'badge-neutral'}`}
+        <div className={`flex min-w-0 max-w-[78%] flex-col sm:max-w-[65%] ${isMine ? 'items-end' : 'items-start'}`}>
+          {isGroup && !isMine && firstOfGroup && (
+            <span className="mb-1 ml-3 text-xs font-semibold text-base-content/55">
+              {senderName}
+            </span>
+          )}
+          <div
+            title={formatTime(message.sentAt)}
+            className={`relative text-[0.95rem] leading-relaxed break-words ${
+              mediaOnly ? 'p-1' : 'px-3.5 py-2'
+            } ${corners} ${
+              isMine
+                ? 'flow-gradient text-white shadow-md shadow-indigo-500/25'
+                : 'bg-base-100 text-base-content shadow-sm ring-1 ring-base-300/60'
+            } ${message.status === 'failed' ? 'opacity-60' : ''} ${
+              highlighted ? 'ring-2 ring-warning transition-shadow' : ''
+            }`}
+            onClick={() => !deleted && !message.status && setShowActions((v) => !v)}
+          >
+            {replyTo && !deleted && (
+              <div
+                className={`mb-1.5 rounded-2xl border-l-[3px] px-2.5 py-1.5 text-xs ${
+                  isMine
+                    ? 'border-white/70 bg-white/15'
+                    : 'border-primary/60 bg-primary/8'
+                }`}
               >
-                {emoji} {count > 1 ? count : ''}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+                <div className="font-semibold">{replyToSenderName ?? 'Message'}</div>
+                <div className="truncate opacity-80">
+                  {replyTo.deletedAt
+                    ? 'This message was deleted'
+                    : replyTo.type === 'image'
+                      ? '📷 Photo'
+                      : replyTo.type === 'voice'
+                        ? '🎤 Voice message'
+                        : replyTo.type === 'gif'
+                          ? 'GIF'
+                          : replyTo.body}
+                </div>
+              </div>
+            )}
+            {deleted ? (
+              <span className="italic opacity-70">This message was deleted</span>
+            ) : (
+              <>
+                {(message.type === 'image' || message.type === 'gif') && message.mediaUrl && (
+                  <img
+                    src={message.mediaUrl}
+                    alt={message.type === 'gif' ? 'GIF' : 'Shared'}
+                    className={`max-h-72 rounded-[1.1rem] object-cover ${message.body ? 'mb-1.5' : ''}`}
+                    loading="lazy"
+                  />
+                )}
+                {message.type === 'voice' && message.mediaUrl && (
+                  <VoiceMessage
+                    url={message.mediaUrl}
+                    durationSec={message.mediaMeta?.durationSec}
+                    peaks={message.mediaMeta?.peaks}
+                    isMine={isMine}
+                  />
+                )}
+                {message.body && (
+                  <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                )}
+                {previewUrl && <LinkPreviewCard url={previewUrl} isMine={isMine} />}
+              </>
+            )}
+            {lastOfGroup && (
+              <div
+                className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${
+                  isMine ? 'text-white/75' : 'text-base-content/45'
+                } ${mediaOnly ? 'px-2 pb-1' : ''}`}
+              >
+                {message.pinnedAt && !deleted && <span title="Pinned">📌</span>}
+                {message.starredByMe && !deleted && <span title="Starred by you">⭐</span>}
+                {message.editedAt && !deleted && <span>edited</span>}
+                <span className="tabular-nums">{formatTime(message.sentAt)}</span>
+                {isMine && <Ticks message={message} otherParticipantIds={otherParticipantIds} />}
+              </div>
+            )}
 
-      {showActions && !deleted && (
-        <div className="chat-footer mt-3 flex flex-wrap items-center gap-1">
-          {QUICK_REACTIONS.map((emoji) => (
-            <button
-              key={emoji}
-              className="btn btn-ghost btn-xs"
-              onClick={() => {
-                void reactToMessage(message.id, emoji).catch(() => undefined);
-                setShowActions(false);
-              }}
+            {hasReactions && (
+              <div
+                className={`absolute -bottom-3 flex gap-1 ${isMine ? 'right-2' : 'left-2'}`}
+              >
+                {Object.entries(reactionCounts).map(([emoji, count]) => (
+                  <span
+                    key={emoji}
+                    className={`flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs shadow-md ring-1 ${
+                      myReaction === emoji
+                        ? 'bg-primary/15 ring-primary/50'
+                        : 'bg-base-100 ring-base-300/70'
+                    }`}
+                  >
+                    {emoji}
+                    {count > 1 && (
+                      <span className="font-semibold text-base-content/70">{count}</span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {showActions && !deleted && (
+            <div
+              className={`pop-in mt-2 flex flex-wrap items-center gap-0.5 rounded-full bg-base-100/95 px-1.5 py-1 shadow-lg ring-1 ring-base-300/60 backdrop-blur ${
+                isMine ? 'flex-row-reverse' : ''
+              }`}
             >
-              {emoji}
-            </button>
-          ))}
-          <button
-            className="btn btn-ghost btn-xs"
-            onClick={() => {
-              onReply(message);
-              setShowActions(false);
-            }}
-          >
-            Reply
-          </button>
-          <button
-            className="btn btn-ghost btn-xs"
-            onClick={() => {
-              void pinMessage(message.id, !message.pinnedAt).catch(() => undefined);
-              setShowActions(false);
-            }}
-          >
-            {message.pinnedAt ? 'Unpin' : 'Pin'}
-          </button>
-          <button
-            className="btn btn-ghost btn-xs"
-            onClick={() => {
-              void starMessage(message.id, !message.starredByMe).catch(() => undefined);
-              setShowActions(false);
-            }}
-          >
-            {message.starredByMe ? 'Unstar' : 'Star'}
-          </button>
-          {isMine && message.type === 'text' && (
-            <button className="btn btn-ghost btn-xs" onClick={handleEdit}>
-              Edit
-            </button>
-          )}
-          {isMine && (
-            <button className="btn btn-ghost btn-xs text-error" onClick={handleDelete}>
-              Delete
-            </button>
+              {QUICK_REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  className="rounded-full px-1.5 py-0.5 text-base transition-transform hover:scale-125"
+                  onClick={() => {
+                    void reactToMessage(message.id, emoji).catch(() => undefined);
+                    setShowActions(false);
+                  }}
+                >
+                  {emoji}
+                </button>
+              ))}
+              <span className="mx-0.5 h-4 w-px bg-base-300" />
+              <button
+                className="btn btn-ghost btn-xs"
+                onClick={() => {
+                  onReply(message);
+                  setShowActions(false);
+                }}
+              >
+                Reply
+              </button>
+              <button
+                className="btn btn-ghost btn-xs"
+                onClick={() => {
+                  void pinMessage(message.id, !message.pinnedAt).catch(() => undefined);
+                  setShowActions(false);
+                }}
+              >
+                {message.pinnedAt ? 'Unpin' : 'Pin'}
+              </button>
+              <button
+                className="btn btn-ghost btn-xs"
+                onClick={() => {
+                  void starMessage(message.id, !message.starredByMe).catch(() => undefined);
+                  setShowActions(false);
+                }}
+              >
+                {message.starredByMe ? 'Unstar' : 'Star'}
+              </button>
+              {isMine && message.type === 'text' && (
+                <button className="btn btn-ghost btn-xs" onClick={handleEdit}>
+                  Edit
+                </button>
+              )}
+              {isMine && (
+                <button className="btn btn-ghost btn-xs text-error" onClick={handleDelete}>
+                  Delete
+                </button>
+              )}
+            </div>
           )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
