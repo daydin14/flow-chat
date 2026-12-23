@@ -21,8 +21,24 @@ assistant inside the chats (Phase 3). Built by
 - Dark/light themes, responsive mobile layout
 - Cursor-paginated history, conversation list sorted by activity
 
-Coming next: voice notes, search, PWA + push (Phase 2), and the Flow AI
-assistant — unread summaries, smart replies, inline translation (Phase 3).
+## Features (Phase 2)
+
+- 🎤 Voice notes — record in the browser, waveform playback with seek
+  (needs Cloudinary; without it you get a clear "not configured" error)
+- 🔍 Message search within a conversation, highlighted matches, jump to message
+- 📌 Pinned messages (conversation-wide, pinned banner + list) and
+  ⭐ starred messages (private to you, starred list from the chat list)
+- 🔗 Link previews — server-side Open Graph cards with SSRF protections
+- 😀 Emoji picker and GIF picker (Tenor free API, server-proxied;
+  the GIF button hides itself when `TENOR_API_KEY` is unset)
+- 📲 Installable PWA — manifest, icons, offline app shell, install prompt
+- 🔔 Web Push notifications for offline recipients (VAPID; toggle in your
+  profile; gracefully off when keys are unset)
+- 👥 Group management — rename, group photo, add/remove members
+  (admin-only removal), leave group, system messages for every change
+
+Coming next: the Flow AI assistant — unread summaries, smart replies,
+inline translation (Phase 3).
 
 ## Architecture
 
@@ -66,7 +82,9 @@ assistant — unread summaries, smart replies, inline translation (Phase 3).
 | Railway | $5/mo usage | API sleeps when idle; the client shows a "waking up the server" banner on cold start |
 | MongoDB Atlas M0 | 512 MB | Plenty for demo-scale messaging |
 | Firebase Auth | 50k MAU | Google + email providers |
-| Cloudinary | 25 credits/mo | Images/avatars for the demo |
+| Cloudinary | 25 credits/mo | Images/voice/avatars. **Optional** — see below |
+| Tenor | Free API key | GIF search; optional, button hides when unset |
+| Web Push | Free (VAPID) | Browser push; optional, toggle explains when unset |
 
 ## Local development
 
@@ -105,13 +123,24 @@ cd client && npm run typecheck && npm run build
 2. **MongoDB Atlas** — free M0 cluster; create a database user and allow
    network access (`0.0.0.0/0` for Railway), then use the driver connection
    string as `MONGODB_URI`.
-3. **Cloudinary** — free account; copy cloud name, API key, and API secret
-   into the server env (`CLOUDINARY_*`). The secret never reaches the client;
-   uploads are signed server-side.
+3. **Cloudinary** *(optional)* — free account; copy cloud name, API key, and
+   API secret into the server env (`CLOUDINARY_*`). The secret never reaches
+   the client; uploads are signed server-side. **If you skip this**, photo,
+   voice-note, and group-photo uploads show a clear "media uploads are not
+   configured" error and everything else in the app works fully.
 4. **Railway** — deploy the `server/` folder from this repo and set the
    server env vars in the dashboard, including
    `CLIENT_ORIGIN=https://daydin14.github.io`.
-5. **GitHub** — enable Pages (Settings → Pages → Source: GitHub Actions) and
+5. **Tenor** *(optional, Phase 2)* — free API key from
+   [developers.google.com/tenor](https://developers.google.com/tenor); set
+   `TENOR_API_KEY` on the server. Unset = no GIF button, no errors.
+6. **Web Push** *(optional, Phase 2)* — generate a VAPID key pair once:
+   `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY`,
+   `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (a `mailto:` or `https:` contact
+   URI) on the server. Unset = notifications toggle shows "not configured".
+   Note: push needs the installed PWA / a secure origin, and iOS requires
+   the app to be added to the Home Screen first.
+7. **GitHub** — enable Pages (Settings → Pages → Source: GitHub Actions) and
    set the client build variables (`VITE_API_URL` = your Railway URL, plus
    the `VITE_FIREBASE_*` values) under Settings → Secrets and variables →
    Actions → Variables. Pushing to `main` deploys the client automatically.
