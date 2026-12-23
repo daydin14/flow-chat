@@ -11,6 +11,8 @@ import { Composer } from './Composer';
 import { GroupSettingsModal } from './GroupSettingsModal';
 import { MessageBubble, type GroupPosition } from './MessageBubble';
 import { SearchPanel } from './SearchPanel';
+import { FlowPanel } from './FlowPanel';
+import { useFlowConfigured } from '../lib/flow';
 
 interface ChatWindowProps {
   conversation: ConversationDTO;
@@ -34,6 +36,9 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
   const [showSearch, setShowSearch] = useState(false);
   const [showPinned, setShowPinned] = useState(false);
   const [showGroupSettings, setShowGroupSettings] = useState(false);
+  const [showFlow, setShowFlow] = useState(false);
+  const flowConfigured = useFlowConfigured();
+  const flowThinking = useChatStore((s) => s.flowThinkingByConv[conversation.id]) ?? false;
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const loadedForRef = useRef<string | null>(null);
@@ -53,6 +58,7 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
     if (loadedForRef.current === conversation.id) return;
     loadedForRef.current = conversation.id;
     stickToBottomRef.current = true;
+    setShowFlow(false);
     setLoading(true);
     api
       .listMessages(conversation.id)
@@ -203,6 +209,16 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
             </span>
           </span>
         </button>
+        {flowConfigured && (
+          <button
+            className={`btn btn-ghost btn-circle btn-sm ${showFlow ? 'bg-primary/12 text-primary' : ''}`}
+            onClick={() => setShowFlow((v) => !v)}
+            title="Flow AI assistant"
+            aria-label="Flow AI assistant"
+          >
+            ✨
+          </button>
+        )}
         <button
           className={`btn btn-ghost btn-circle btn-sm ${showSearch ? 'bg-primary/12 text-primary' : ''}`}
           onClick={() => setShowSearch((v) => !v)}
@@ -243,6 +259,10 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
           onJump={(message) => void jumpToMessage(message)}
           onClose={() => setShowSearch(false)}
         />
+      )}
+
+      {showFlow && flowConfigured && (
+        <FlowPanel conversationId={conversation.id} onClose={() => setShowFlow(false)} />
       )}
 
       {pinned.length > 0 && !showPinned && (
@@ -360,7 +380,7 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
               <MessageBubble
                 message={message}
                 isMine={message.senderId === me.id}
-                senderName={nameById.get(message.senderId) ?? 'Unknown'}
+                senderName={message.type === 'flow' ? 'Flow' : (nameById.get(message.senderId) ?? 'Unknown')}
                 senderAvatarUrl={avatarById.get(message.senderId) ?? null}
                 isGroup={conversation.type === 'group'}
                 groupPosition={groupPosition(index)}
@@ -377,6 +397,17 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
             </div>
           );
         })}
+        {flowThinking && (
+          <div className="bubble-in mt-3 px-3 sm:px-4" aria-label="Flow is thinking">
+            <div className="flex w-fit items-center gap-2 rounded-[1.35rem] rounded-bl-md bg-primary/10 px-4 py-2.5 text-sm shadow-sm ring-1 ring-primary/25">
+              <span>✨</span>
+              <span className="font-medium text-base-content/70">Flow is thinking</span>
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-primary/70" />
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-primary/70" />
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-primary/70" />
+            </div>
+          </div>
+        )}
         {typingNames.length > 0 && (
           <div className="bubble-in mt-3 px-3 sm:px-4" aria-label={`${typingNames.join(', ')} typing`}>
             <div className="flex w-fit items-center gap-1.5 rounded-[1.35rem] rounded-bl-md bg-base-100 px-4 py-3 shadow-sm ring-1 ring-base-300/60">
