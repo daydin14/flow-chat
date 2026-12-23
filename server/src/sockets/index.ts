@@ -18,6 +18,13 @@ import {
 } from '../services/chatService.js';
 import { messagePreview } from '../services/logic.js';
 import { sendPushToUsers } from '../services/push.js';
+import {
+  AiNotConfiguredError,
+  FlowRestingError,
+  isAiConfigured,
+} from '../services/ai.js';
+import { extractFlowQuestion, mentionsFlow } from '../services/aiLogic.js';
+import { askFlow, getFlowUserId, saveFlowMessage } from '../services/flow.js';
 import { toggleReaction } from '../services/logic.js';
 import { toMessageDTO } from '../services/serializers.js';
 import { addSocket, isOnline, onlineAmong, removeSocket } from './presence.js';
@@ -78,6 +85,59 @@ async function coParticipantIds(userId: string): Promise<string[]> {
   return [...ids];
 }
 
+/**
+ * @Flow mention handling (Phase 3). Runs async after the sender's ack so a
+ * slow AI call never blocks sending. The mention itself is the explicit
+ * user action that authorizes sending context to the AI. Rate-limited or
+ * unconfigured Flow still replies — with the friendly resting/setup note —
+ * instead of leaving the mention hanging.
+ */
+async function handleFlowMention(
+  io: Server,
+  conversationId: string,
+  participantIds: string[],
+  askerId: string,
+  body: string,
+): Promise<void> {
+  io.to(`conv:${conversationId}`).emit('flow:thinking', { conversationId, thinking: true });
+  try {
+    let reply: string;
+    if (!isAiConfigured()) {
+      reply =
+        "Hi, I'm Flow ✨ — I'm not set up on this server yet. " +
+        'Once a Gemini API key is added, @mention me and I can help summarize, translate, and answer questions.';
+    } else {
+      const question = extractFlowQuestion(body) || 'Say hello and briefly explain what you can do.';
+      try {
+        reply = (await askFlow(conversationId, askerId, question)).answer;
+      } catch (err) {
+        if (err instanceof FlowRestingError) {
+          reply = "I'm resting right now 😴 — the free AI tier is rate-limited. Ask me again in a moment.";
+        } else if (err instanceof AiNotConfiguredError) {
+          reply = "I'm not set up on this server yet — a Gemini API key needs to be added.";
+        } else {
+          reply = "Sorry, I hit a snag answering that. Try asking me again.";
+        }
+      }
+    }
+    const flowMessage = await saveFlowMessage(conversationId, reply);
+    io.to(`conv:${conversationId}`).emit('message:new', flowMessage);
+    await Promise.all(
+      participantIds.map(async (pid) => {
+        io.to(`user:${pid}`).emit(
+          'conversation:updated',
+          await getConversationDTO(conversationId, pid),
+        );
+      }),
+    );
+  } catch {
+    // Flow must never take down message sending; failures are silent here
+    // because the resting/setup replies above cover the expected cases.
+  } finally {
+    io.to(`conv:${conversationId}`).emit('flow:thinking', { conversationId, thinking: false });
+  }
+}
+
 export function createSocketServer(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
     cors: { origin: config.CLIENT_ORIGIN, credentials: true },
@@ -135,6 +195,24 @@ export function createSocketServer(httpServer: HttpServer): Server {
         );
         if (typeof ack === 'function') {
           ack({ ok: true, data: { clientTempId: input.clientTempId, message } });
+        }
+        // @Flow mention: explicit user action, handled async so the ack
+        // above is never blocked by an AI call. Flow never triggers itself
+        // (its messages are type 'flow', saved directly, not via this path).
+        if (input.type === 'text' && mentionsFlow(input.body)) {
+          void getFlowUserId()
+            .then((flowId) => {
+              if (userId !== flowId) {
+                return handleFlowMention(
+                  io,
+                  input.conversationId,
+                  participantIds,
+                  userId,
+                  input.body!,
+                );
+              }
+            })
+            .catch(() => undefined);
         }
         // Web Push to participants who are not currently online.
         // No-op when VAPID env vars are unset.
