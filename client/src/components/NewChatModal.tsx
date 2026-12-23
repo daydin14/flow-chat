@@ -66,9 +66,9 @@ export function NewChatModal({ onClose, onOpened }: NewChatModalProps) {
 
   return (
     <dialog className="modal modal-open">
-      <div className="modal-box">
-        <h3 className="text-lg font-bold">New chat</h3>
-        <div className="tabs tabs-boxed my-3">
+      <div className="modal-box pop-in">
+        <h3 className="text-xl font-bold tracking-tight">New chat</h3>
+        <div className="tabs tabs-box my-4 w-full">
           <button
             className={`tab ${mode === 'direct' ? 'tab-active' : ''}`}
             onClick={() => setMode('direct')}
@@ -85,7 +85,7 @@ export function NewChatModal({ onClose, onOpened }: NewChatModalProps) {
 
         {mode === 'group' && (
           <input
-            className="input input-bordered mb-3 w-full"
+            className="input mb-3 w-full"
             placeholder="Group name"
             value={groupName}
             onChange={(e) => setGroupName(e.target.value)}
@@ -94,7 +94,7 @@ export function NewChatModal({ onClose, onOpened }: NewChatModalProps) {
         )}
 
         <input
-          className="input input-bordered w-full"
+          className="input w-full"
           placeholder="Search by name or email…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -106,7 +106,7 @@ export function NewChatModal({ onClose, onOpened }: NewChatModalProps) {
             {selected.map((user) => (
               <button
                 key={user.id}
-                className="badge badge-primary gap-1"
+                className="flow-gradient flex items-center gap-1 rounded-full px-3 py-1 text-sm font-medium text-white shadow-sm transition hover:opacity-90"
                 onClick={() => toggleSelected(user)}
               >
                 {user.displayName} ✕
@@ -120,7 +120,7 @@ export function NewChatModal({ onClose, onOpened }: NewChatModalProps) {
           {search.data?.users.map((user) => (
             <button
               key={user.id}
-              className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-base-200"
+              className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition hover:bg-base-200/80"
               disabled={busy}
               onClick={() => (mode === 'direct' ? openDirect(user) : toggleSelected(user))}
             >
@@ -129,7 +129,11 @@ export function NewChatModal({ onClose, onOpened }: NewChatModalProps) {
                 <div className="truncate font-semibold">{user.displayName}</div>
                 <div className="truncate text-xs opacity-60">{user.email}</div>
               </div>
-              {mode === 'group' && selected.some((u) => u.id === user.id) && <span>✓</span>}
+              {mode === 'group' && selected.some((u) => u.id === user.id) && (
+                <span className="flow-gradient flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white">
+                  ✓
+                </span>
+              )}
             </button>
           ))}
           {query.trim().length >= 2 && search.data && search.data.users.length === 0 && (
