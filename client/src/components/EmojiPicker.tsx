@@ -56,12 +56,12 @@ interface EmojiPickerProps {
 export function EmojiPicker({ onPick }: EmojiPickerProps) {
   const [category, setCategory] = useState(0);
   return (
-    <div className="w-80 max-w-[calc(100vw-2rem)] rounded-box border border-base-300 bg-base-100 shadow-xl">
-      <div className="flex gap-1 overflow-x-auto border-b border-base-300 p-1">
+    <div className="w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-[1.5rem] bg-base-100/95 shadow-2xl ring-1 ring-base-300/60 backdrop-blur">
+      <div className="flex gap-0.5 overflow-x-auto p-2 pb-1">
         {CATEGORIES.map((cat, i) => (
           <button
             key={cat.label}
-            className={`btn btn-ghost btn-sm shrink-0 ${i === category ? 'btn-active' : ''}`}
+            className={`shrink-0 rounded-full px-2.5 py-1.5 text-lg transition hover:bg-base-200 ${i === category ? 'bg-primary/12 ring-1 ring-primary/25' : ''}`}
             title={cat.label}
             onClick={() => setCategory(i)}
           >
@@ -69,11 +69,11 @@ export function EmojiPicker({ onPick }: EmojiPickerProps) {
           </button>
         ))}
       </div>
-      <div className="grid max-h-56 grid-cols-8 gap-0.5 overflow-y-auto p-2">
+      <div className="grid max-h-56 grid-cols-8 gap-0.5 overflow-y-auto p-2 pt-1">
         {CATEGORIES[category].emojis.map((emoji, i) => (
           <button
             key={`${emoji}-${i}`}
-            className="btn btn-ghost btn-sm px-0 text-xl"
+            className="rounded-xl px-0 py-1 text-xl transition hover:scale-125 hover:bg-base-200/80"
             onClick={() => onPick(emoji)}
           >
             {emoji}
