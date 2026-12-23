@@ -47,8 +47,30 @@ pill composer, rounded modals/pickers, gradient-mesh login, typing
 bubble, and thin themed scrollbars. The dark/light toggle and PWA
 setup work exactly as before.
 
-Coming next: the Flow AI assistant — unread summaries, smart replies,
-inline translation (Phase 3).
+## Features (Phase 3) — Flow AI assistant ✨
+
+Flow lives inside your chats, powered by Google Gemini's free tier
+(server-proxied; the API key never ships to the client):
+
+- 📝 **Catch-up summaries** — tap ✨ in a chat header → "Summarize what I
+  missed" for a digest of unread/recent messages
+- ✅ **Action items** — extract plans and to-dos (with owners) from a thread
+- 💬 **Smart replies** — tap "✨ Suggest replies" above the composer for 3
+  tappable suggestions (tap to send, ✎ to edit first)
+- 🌐 **Inline translation** — Translate in any message's action menu, shown
+  under the bubble with the detected source language
+- 🙋 **Ask Flow** — type `@Flow` in any chat (or use the panel's Ask tab);
+  Flow answers in-conversation with its own sparkle avatar
+
+**Privacy rule:** message content is sent to the AI **only on explicit
+user action** — a Flow button press or an @Flow mention. Never
+automatically, never in the background. Smart replies don't fetch until
+you tap. If the free tier rate-limits, Flow replies with a friendly
+"Flow is resting 😴" instead of erroring.
+
+**Optional, like Tenor/VAPID/Cloudinary:** without `GEMINI_API_KEY` all
+Flow UI hides itself and everything else works fully. To enable it, see
+"Accounts you need" below.
 
 ## Architecture
 
@@ -95,6 +117,7 @@ inline translation (Phase 3).
 | Cloudinary | 25 credits/mo | Images/voice/avatars. **Optional** — see below |
 | Tenor | Free API key | GIF search; optional, button hides when unset |
 | Web Push | Free (VAPID) | Browser push; optional, toggle explains when unset |
+| Gemini | Free tier (Flash) | Flow AI; optional, UI hides when key unset; rate-limit = "Flow is resting" |
 
 ## Local development
 
@@ -150,7 +173,13 @@ cd client && npm run typecheck && npm run build
    URI) on the server. Unset = notifications toggle shows "not configured".
    Note: push needs the installed PWA / a secure origin, and iOS requires
    the app to be added to the Home Screen first.
-7. **GitHub** — enable Pages (Settings → Pages → Source: GitHub Actions) and
+7. **Gemini** *(optional, Phase 3 — Flow AI)* — create a free API key at
+   [Google AI Studio](https://aistudio.google.com/apikey) (no card
+   required): sign in → "Create API key" → copy it. Set `GEMINI_API_KEY`
+   on the server (Railway variables). Optionally set `GEMINI_MODEL` to
+   pin a model (default `gemini-2.5-flash`). Unset = no Flow UI, no
+   errors; @Flow mentions get a friendly "not set up yet" reply.
+8. **GitHub** — enable Pages (Settings → Pages → Source: GitHub Actions) and
    set the client build variables (`VITE_API_URL` = your Railway URL, plus
    the `VITE_FIREBASE_*` values) under Settings → Secrets and variables →
    Actions → Variables. Pushing to `main` deploys the client automatically.
@@ -174,6 +203,9 @@ different users, A and B.
 - [ ] Dark mode toggle persists across reloads
 - [ ] Mobile width: chat list and conversation swap with a working back button
 - [ ] Sign out and back in — history and unread counts are intact
+- [ ] Phase 3 (needs `GEMINI_API_KEY`): ✨ panel summarizes unread, extracts
+      action items, answers a question; smart-reply chips send/edit;
+      Translate shows under a bubble; `@Flow …` gets an in-chat reply
 
 ## Project layout
 
