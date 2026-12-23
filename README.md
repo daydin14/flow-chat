@@ -37,6 +37,16 @@ assistant inside the chats (Phase 3). Built by
 - 👥 Group management — rename, group photo, add/remove members
   (admin-only removal), leave group, system messages for every change
 
+## UI refresh (v1.2.0)
+
+Soft modern messenger redesign, presentation only — no behavior changes:
+custom light/dark DaisyUI themes (indigo→violet gradient, warm-neutral
+light surfaces, deep blue-tinted dark), grouped message bubbles with
+gradient own-messages and date pills, frosted-glass headers, floating
+pill composer, rounded modals/pickers, gradient-mesh login, typing
+bubble, and thin themed scrollbars. The dark/light toggle and PWA
+setup work exactly as before.
+
 Coming next: the Flow AI assistant — unread summaries, smart replies,
 inline translation (Phase 3).
 
