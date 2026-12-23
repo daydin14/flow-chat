@@ -5,6 +5,8 @@ import { emitTyping, sendMessage } from '../lib/socket';
 import { useChatStore } from '../stores/chatStore';
 import { EmojiPicker } from './EmojiPicker';
 import { GifPicker } from './GifPicker';
+import { flowErrorMessage, useFlowConfigured } from '../lib/flow';
+import { toastError } from '../stores/toastStore';
 
 interface ComposerProps {
   conversationId: string;
@@ -48,6 +50,9 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
   const [text, setText] = useState('');
   const [panel, setPanel] = useState<Panel>(null);
   const [gifConfigured, setGifConfigured] = useState<boolean | null>(null);
+  const flowConfigured = useFlowConfigured();
+  const [smartReplies, setSmartReplies] = useState<string[] | null>(null);
+  const [loadingReplies, setLoadingReplies] = useState(false);
   const [sendingMedia, setSendingMedia] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
@@ -65,6 +70,7 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
   useEffect(() => {
     setText('');
     setPanel(null);
+    setSmartReplies(null);
     onClearReply();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
@@ -279,6 +285,45 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
     recorderRef.current?.stop();
   };
 
+  /* ---------------- Flow AI: smart replies + @Flow ----------------
+     Smart replies fetch ONLY when the user taps "Suggest replies" —
+     message content is never sent to the AI automatically. */
+
+  const loadSmartReplies = async () => {
+    setLoadingReplies(true);
+    try {
+      const { replies } = await api.aiSmartReplies(conversationId);
+      setSmartReplies(replies);
+      if (replies.length === 0) toastError('Flow had no suggestions for this chat yet.');
+    } catch (err) {
+      toastError(flowErrorMessage(err, "Couldn't get Flow suggestions — try again."));
+    } finally {
+      setLoadingReplies(false);
+    }
+  };
+
+  const sendSmartReply = async (reply: string) => {
+    setSmartReplies(null);
+    stopTyping();
+    onClearReply();
+    await optimisticSend({ type: 'text', body: reply });
+  };
+
+  const editSmartReply = (reply: string) => {
+    handleChange(reply);
+    setSmartReplies(null);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
+  const showFlowHint =
+    flowConfigured && /(^|\s)@[a-z]*$/i.test(text) && !/@flow\s/i.test(text);
+
+  const insertFlowMention = () => {
+    const next = text.replace(/@[a-z]*$/i, '@Flow ');
+    handleChange(next);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
   const insertEmoji = (emoji: string) => {
     const el = textareaRef.current;
     if (!el) {
@@ -305,6 +350,72 @@ export function Composer({ conversationId, replyTo, replyToSenderName, onClearRe
             <GifPicker onPick={(gif) => void handleGif(gif)} />
           )}
         </div>
+      )}
+      {flowConfigured && !recording && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          {smartReplies === null ? (
+            <button
+              className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary ring-1 ring-primary/25 transition hover:bg-primary/15 disabled:opacity-60"
+              onClick={() => void loadSmartReplies()}
+              disabled={loadingReplies}
+              title="Flow suggests replies — only reads the chat when you tap"
+            >
+              {loadingReplies ? '✨ Flow is thinking…' : '✨ Suggest replies'}
+            </button>
+          ) : (
+            <>
+              {smartReplies.map((reply) => (
+                <span
+                  key={reply}
+                  className="pop-in flex items-center overflow-hidden rounded-full bg-base-100 shadow-sm ring-1 ring-primary/30"
+                >
+                  <button
+                    className="px-3 py-1 text-sm transition hover:bg-primary/10"
+                    onClick={() => void sendSmartReply(reply)}
+                    title="Tap to send"
+                  >
+                    {reply}
+                  </button>
+                  <button
+                    className="px-1.5 py-1 text-xs text-base-content/50 transition hover:text-primary"
+                    onClick={() => editSmartReply(reply)}
+                    title="Edit before sending"
+                    aria-label={`Edit suggestion: ${reply}`}
+                  >
+                    ✎
+                  </button>
+                </span>
+              ))}
+              <button
+                className="btn btn-ghost btn-xs"
+                onClick={() => void loadSmartReplies()}
+                disabled={loadingReplies}
+                title="More suggestions"
+              >
+                ↻
+              </button>
+              <button
+                className="btn btn-ghost btn-xs"
+                onClick={() => setSmartReplies(null)}
+                aria-label="Dismiss suggestions"
+              >
+                ✕
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {showFlowHint && (
+        <button
+          className="pop-in mb-2 flex items-center gap-2 rounded-full bg-base-100 py-1.5 pr-4 pl-1.5 text-sm shadow-md ring-1 ring-primary/30 transition hover:ring-primary/50"
+          onClick={insertFlowMention}
+        >
+          <span className="flow-gradient flex h-7 w-7 items-center justify-center rounded-full text-xs shadow-sm shadow-indigo-500/30">
+            ✨
+          </span>
+          <span className="font-semibold">Flow</span>
+          <span className="text-base-content/55">Ask the AI assistant</span>
+        </button>
       )}
       {replyTo && (
         <div className="pop-in mb-2 flex items-center gap-2 rounded-3xl bg-base-100/90 px-4 py-2.5 text-sm shadow-md ring-1 ring-base-300/60 backdrop-blur">
