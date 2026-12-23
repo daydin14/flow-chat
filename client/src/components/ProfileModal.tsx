@@ -90,11 +90,11 @@ export function ProfileModal({ onClose }: ProfileModalProps) {
 
   return (
     <dialog className="modal modal-open">
-      <div className="modal-box">
-        <h3 className="text-lg font-bold">Your profile</h3>
+      <div className="modal-box pop-in">
+        <h3 className="text-xl font-bold tracking-tight">Your profile</h3>
         <div className="mt-4 flex items-center gap-4">
           <Avatar name={me.displayName} avatarUrl={me.avatarUrl} size="lg" />
-          <label className="btn btn-outline btn-sm">
+          <label className="btn btn-outline btn-sm shadow-none">
             Change photo
             <input
               type="file"
@@ -112,7 +112,7 @@ export function ProfileModal({ onClose }: ProfileModalProps) {
         <label className="form-control mt-4">
           <span className="label-text mb-1">Display name</span>
           <input
-            className="input input-bordered"
+            className="input"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             maxLength={80}
@@ -121,7 +121,7 @@ export function ProfileModal({ onClose }: ProfileModalProps) {
         <label className="form-control mt-3">
           <span className="label-text mb-1">About</span>
           <input
-            className="input input-bordered"
+            className="input"
             value={about}
             onChange={(e) => setAbout(e.target.value)}
             placeholder="Hey there! I'm using Dave's Flow Chat"
@@ -170,7 +170,7 @@ export function ProfileModal({ onClose }: ProfileModalProps) {
 
         {installAvailable && !isStandalone() && (
           <button
-            className="btn btn-outline btn-sm mt-4 w-full"
+            className="btn btn-outline btn-sm mt-4 w-full shadow-none"
             onClick={() => void promptInstall()}
           >
             📲 Install Flow Chat on this device

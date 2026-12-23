@@ -27,7 +27,7 @@ export function highlightMatches(text: string, query: string): ReactNode {
     }
     if (idx > i) parts.push(text.slice(i, idx));
     parts.push(
-      <mark key={key++} className="rounded-sm bg-warning px-0.5 text-warning-content">
+      <mark key={key++} className="rounded-md bg-primary/25 px-0.5 text-inherit">
         {text.slice(idx, idx + needle.length)}
       </mark>,
     );
@@ -85,16 +85,16 @@ export function SearchPanel({ conversationId, nameById, onJump, onClose }: Searc
   };
 
   return (
-    <div className="border-b border-base-300 bg-base-200/60 px-3 py-2">
+    <div className="glass pop-in mx-3 mt-2 rounded-3xl px-4 py-3 shadow-md ring-1 ring-base-300/50">
       <div className="flex items-center gap-2">
         <input
-          className="input input-bordered input-sm flex-1"
+          className="input input-sm flex-1 !rounded-full px-4"
           placeholder="Search messages in this conversation…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoFocus
         />
-        <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close search">
+        <button className="btn btn-ghost btn-circle btn-sm" onClick={onClose} aria-label="Close search">
           ✕
         </button>
       </div>
@@ -108,7 +108,7 @@ export function SearchPanel({ conversationId, nameById, onJump, onClose }: Searc
         {results.map((message) => (
           <button
             key={message.id}
-            className="block w-full rounded-lg px-2 py-2 text-left hover:bg-base-200"
+            className="block w-full rounded-2xl px-3 py-2.5 text-left transition hover:bg-base-200/80"
             onClick={() => onJump(message)}
           >
             <div className="flex items-baseline justify-between gap-2 text-xs opacity-60">

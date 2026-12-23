@@ -10,7 +10,7 @@ export function firstUrl(text: string | null | undefined): string | null {
 }
 
 /** Open Graph preview card; renders nothing while loading or on failure. */
-export function LinkPreviewCard({ url }: { url: string }) {
+export function LinkPreviewCard({ url, isMine }: { url: string; isMine?: boolean }) {
   const query = useQuery({
     queryKey: ['link-preview', url],
     queryFn: () => api.linkPreview(url),
@@ -26,13 +26,15 @@ export function LinkPreviewCard({ url }: { url: string }) {
       href={preview.url}
       target="_blank"
       rel="noopener noreferrer"
-      className="mt-1 block overflow-hidden rounded-lg bg-black/10 no-underline"
+      className={`mt-1.5 block max-w-sm overflow-hidden rounded-2xl no-underline ring-1 transition hover:brightness-[1.03] ${
+        isMine ? 'bg-white/15 ring-white/25' : 'bg-base-content/5 ring-base-content/8'
+      }`}
       onClick={(e) => e.stopPropagation()}
     >
       {preview.imageUrl && (
         <img src={preview.imageUrl} alt="" className="max-h-40 w-full object-cover" loading="lazy" />
       )}
-      <div className="px-2 py-1.5">
+      <div className="px-3 py-2">
         {preview.siteName && (
           <div className="text-[11px] font-semibold uppercase tracking-wide opacity-60">
             {preview.siteName}

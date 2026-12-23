@@ -26,8 +26,8 @@ export function StarredModal({ onClose, onOpenConversation }: StarredModalProps)
 
   return (
     <dialog className="modal modal-open">
-      <div className="modal-box">
-        <h3 className="text-lg font-bold">⭐ Starred messages</h3>
+      <div className="modal-box pop-in">
+        <h3 className="text-xl font-bold tracking-tight">⭐ Starred messages</h3>
         <p className="text-xs opacity-60">Only you can see these.</p>
         <div className="mt-3 max-h-96 overflow-y-auto">
           {query.isLoading && <p className="py-4 text-sm opacity-60">Loading…</p>}
@@ -42,7 +42,7 @@ export function StarredModal({ onClose, onOpenConversation }: StarredModalProps)
             return (
               <button
                 key={message.id}
-                className="block w-full rounded-lg px-2 py-2 text-left hover:bg-base-200"
+                className="block w-full rounded-2xl px-3 py-2.5 text-left transition hover:bg-base-200/80"
                 onClick={() => {
                   onOpenConversation(message.conversationId);
                   onClose();

@@ -8,7 +8,7 @@ import { Avatar } from './Avatar';
 import { conversationAvatar, conversationTitle } from './ChatList';
 import { Composer } from './Composer';
 import { GroupSettingsModal } from './GroupSettingsModal';
-import { MessageBubble } from './MessageBubble';
+import { MessageBubble, type GroupPosition } from './MessageBubble';
 import { SearchPanel } from './SearchPanel';
 
 interface ChatWindowProps {
@@ -134,10 +134,47 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
           ? 'GIF'
           : (m.body ?? '');
 
+  const avatarById = new Map(conversation.participants.map((p) => [p.id, p.avatarUrl]));
+  const allMessages = messages ?? [];
+  const sameRun = (a: ClientMessage, b: ClientMessage) =>
+    a.senderId === b.senderId &&
+    a.type !== 'system' &&
+    b.type !== 'system' &&
+    new Date(a.sentAt).toDateString() === new Date(b.sentAt).toDateString() &&
+    Math.abs(new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime()) < 5 * 60 * 1000;
+  const groupPosition = (index: number): GroupPosition => {
+    const prev = allMessages[index - 1];
+    const next = allMessages[index + 1];
+    const withPrev = prev ? sameRun(prev, allMessages[index]) : false;
+    const withNext = next ? sameRun(allMessages[index], next) : false;
+    if (withPrev && withNext) return 'middle';
+    if (withPrev) return 'last';
+    if (withNext) return 'first';
+    return 'single';
+  };
+  const dateLabel = (iso: string) => {
+    const date = new Date(iso);
+    const now = new Date();
+    if (date.toDateString() === now.toDateString()) return 'Today';
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    return date.toLocaleDateString([], {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    });
+  };
+
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center gap-2 border-b border-base-300 px-3 py-2">
-        <button className="btn btn-ghost btn-sm md:hidden" onClick={onBack} aria-label="Back">
+    <div className="chat-bg flex h-full flex-col">
+      <header className="glass z-10 flex items-center gap-1.5 px-3 py-2.5 shadow-[0_1px_0_0] shadow-base-300/50">
+        <button
+          className="btn btn-ghost btn-circle btn-sm md:hidden"
+          onClick={onBack}
+          aria-label="Back"
+        >
           ←
         </button>
         <button
@@ -155,14 +192,18 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
               {conversationTitle(conversation, me.id)}
             </span>
             <span
-              className={`block truncate text-xs ${typingNames.length ? 'text-success' : 'opacity-60'}`}
+              className={`block truncate text-xs ${
+                typingNames.length
+                  ? 'font-medium text-emerald-500'
+                  : 'text-base-content/55'
+              }`}
             >
               {subtitle}
             </span>
           </span>
         </button>
         <button
-          className={`btn btn-ghost btn-sm ${showSearch ? 'btn-active' : ''}`}
+          className={`btn btn-ghost btn-circle btn-sm ${showSearch ? 'bg-primary/12 text-primary' : ''}`}
           onClick={() => setShowSearch((v) => !v)}
           title="Search messages"
           aria-label="Search messages"
@@ -170,16 +211,21 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
           🔍
         </button>
         <button
-          className={`btn btn-ghost btn-sm ${showPinned ? 'btn-active' : ''}`}
+          className={`btn btn-ghost btn-circle btn-sm relative ${showPinned ? 'bg-primary/12 text-primary' : ''}`}
           onClick={() => setShowPinned((v) => !v)}
           title="Pinned messages"
           aria-label="Pinned messages"
         >
-          📌{pinned.length > 0 ? <span className="badge badge-xs">{pinned.length}</span> : null}
+          📌
+          {pinned.length > 0 ? (
+            <span className="flow-gradient absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white">
+              {pinned.length}
+            </span>
+          ) : null}
         </button>
         {conversation.type === 'group' && (
           <button
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-circle btn-sm"
             onClick={() => setShowGroupSettings(true)}
             title="Group settings"
             aria-label="Group settings"
@@ -200,7 +246,7 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
 
       {pinned.length > 0 && !showPinned && (
         <button
-          className="flex items-center gap-2 border-b border-base-300 bg-base-200/60 px-3 py-1.5 text-left text-sm"
+          className="glass mx-3 mt-2 flex items-center gap-2 rounded-2xl px-3.5 py-2 text-left text-sm shadow-sm ring-1 ring-base-300/50 transition hover:shadow"
           onClick={() => void jumpToMessage(pinned[0])}
           title="Jump to pinned message"
         >
@@ -209,12 +255,16 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
             <span className="font-semibold">{nameById.get(pinned[0].senderId) ?? 'Pinned'}: </span>
             {pinnedPreview(pinned[0])}
           </span>
-          {pinned.length > 1 && <span className="badge badge-sm">+{pinned.length - 1}</span>}
+          {pinned.length > 1 && (
+            <span className="rounded-full bg-primary/12 px-2 py-0.5 text-xs font-semibold text-primary">
+              +{pinned.length - 1}
+            </span>
+          )}
         </button>
       )}
 
       {showPinned && (
-        <div className="border-b border-base-300 bg-base-200/60 px-3 py-2">
+        <div className="glass pop-in mx-3 mt-2 rounded-3xl px-4 py-3 shadow-md ring-1 ring-base-300/50">
           <div className="mb-1 flex items-center justify-between">
             <span className="font-semibold">📌 Pinned messages</span>
             <button
@@ -232,7 +282,7 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
           )}
           <div className="max-h-56 overflow-y-auto">
             {pinned.map((message) => (
-              <div key={message.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-base-200">
+              <div key={message.id} className="flex items-center gap-2 rounded-2xl px-2.5 py-1.5 transition hover:bg-base-200/80">
                 <button
                   className="min-w-0 flex-1 text-left"
                   onClick={() => void jumpToMessage(message)}
@@ -258,7 +308,7 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
 
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto px-3 py-4"
+        className="flex-1 overflow-y-auto py-4"
         onScroll={(e) => {
           const el = e.currentTarget;
           stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -270,35 +320,67 @@ export function ChatWindow({ conversation, onBack }: ChatWindowProps) {
           </div>
         )}
         {!loading && nextCursor && (
-          <div className="mb-4 flex justify-center">
-            <button className="btn btn-ghost btn-xs" onClick={() => void loadOlder()}>
+          <div className="mb-2 flex justify-center">
+            <button
+              className="rounded-full bg-base-100/80 px-3.5 py-1 text-xs font-medium text-base-content/60 shadow-sm ring-1 ring-base-300/50 backdrop-blur transition hover:text-base-content"
+              onClick={() => void loadOlder()}
+            >
               Load older messages
             </button>
           </div>
         )}
         {!loading && (messages ?? []).length === 0 && (
-          <p className="py-8 text-center text-sm opacity-60">
-            No messages yet — say hello 👋
-          </p>
+          <div className="flex flex-col items-center px-6 py-14 text-center">
+            <div className="flow-gradient flex h-16 w-16 items-center justify-center rounded-[1.4rem] text-3xl shadow-lg shadow-indigo-500/30">
+              💬
+            </div>
+            <p className="mt-4 font-semibold">No messages yet</p>
+            <p className="mt-1 text-sm text-base-content/55">Say hello 👋</p>
+          </div>
         )}
-        {(messages ?? []).map((message) => (
-          <MessageBubble
-            key={message.id}
-            message={message}
-            isMine={message.senderId === me.id}
-            senderName={nameById.get(message.senderId) ?? 'Unknown'}
-            showSenderName={conversation.type === 'group'}
-            replyTo={message.replyToId ? messageById.get(message.replyToId) : undefined}
-            replyToSenderName={
-              message.replyToId
-                ? nameById.get(messageById.get(message.replyToId)?.senderId ?? '')
-                : undefined
-            }
-            otherParticipantIds={otherParticipantIds}
-            onReply={setReplyTo}
-            highlighted={highlightedId === message.id}
-          />
-        ))}
+        {allMessages.map((message, index) => {
+          const prev = allMessages[index - 1];
+          const newDay =
+            !prev ||
+            new Date(prev.sentAt).toDateString() !== new Date(message.sentAt).toDateString();
+          return (
+            <div key={message.id}>
+              {newDay && (
+                <div className="flex justify-center px-4 pt-4 pb-1">
+                  <span className="rounded-full bg-base-100/75 px-3 py-0.5 text-[11px] font-semibold tracking-wide text-base-content/55 uppercase shadow-sm ring-1 ring-base-300/50 backdrop-blur">
+                    {dateLabel(message.sentAt)}
+                  </span>
+                </div>
+              )}
+              <MessageBubble
+                message={message}
+                isMine={message.senderId === me.id}
+                senderName={nameById.get(message.senderId) ?? 'Unknown'}
+                senderAvatarUrl={avatarById.get(message.senderId) ?? null}
+                isGroup={conversation.type === 'group'}
+                groupPosition={groupPosition(index)}
+                replyTo={message.replyToId ? messageById.get(message.replyToId) : undefined}
+                replyToSenderName={
+                  message.replyToId
+                    ? nameById.get(messageById.get(message.replyToId)?.senderId ?? '')
+                    : undefined
+                }
+                otherParticipantIds={otherParticipantIds}
+                onReply={setReplyTo}
+                highlighted={highlightedId === message.id}
+              />
+            </div>
+          );
+        })}
+        {typingNames.length > 0 && (
+          <div className="bubble-in mt-3 px-3 sm:px-4" aria-label={`${typingNames.join(', ')} typing`}>
+            <div className="flex w-fit items-center gap-1.5 rounded-[1.35rem] rounded-bl-md bg-base-100 px-4 py-3 shadow-sm ring-1 ring-base-300/60">
+              <span className="typing-dot h-2 w-2 rounded-full bg-base-content/60" />
+              <span className="typing-dot h-2 w-2 rounded-full bg-base-content/60" />
+              <span className="typing-dot h-2 w-2 rounded-full bg-base-content/60" />
+            </div>
+          </div>
+        )}
       </div>
 
       <Composer

@@ -20,14 +20,14 @@ export function Chat() {
   return (
     <div className="flex h-full flex-col">
       {serverWaking && (
-        <div className="bg-warning px-4 py-2 text-center text-sm text-warning-content">
+        <div className="bg-warning/90 px-4 py-2 text-center text-sm font-medium text-warning-content backdrop-blur">
           <span className="loading loading-spinner loading-xs mr-2" />
           Waking up the server (free tier cold start) — hang tight…
         </div>
       )}
       <div className="flex min-h-0 flex-1">
         <aside
-          className={`w-full shrink-0 border-r border-base-300 md:w-80 ${
+          className={`w-full shrink-0 shadow-[1px_0_0_0] shadow-base-300/50 md:w-[22rem] ${
             activeConversation ? 'hidden md:block' : 'block'
           }`}
         >
@@ -46,10 +46,15 @@ export function Chat() {
               onBack={() => setActiveConversation(null)}
             />
           ) : (
-            <div className="flex h-full items-center justify-center p-8 text-center opacity-60">
-              <div>
-                <div className="text-5xl">💬</div>
-                <p className="mt-3">Pick a conversation, or start a new one.</p>
+            <div className="chat-bg flex h-full items-center justify-center p-8 text-center">
+              <div className="pop-in flex flex-col items-center">
+                <div className="flow-gradient flex h-20 w-20 items-center justify-center rounded-[1.6rem] text-4xl shadow-xl shadow-indigo-500/30">
+                  💬
+                </div>
+                <p className="mt-5 text-lg font-bold">Dave's Flow Chat</p>
+                <p className="mt-1 max-w-xs text-sm text-base-content/55">
+                  Pick a conversation, or start a new one.
+                </p>
               </div>
             </div>
           )}
