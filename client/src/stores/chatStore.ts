@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ClientMessage, ConversationDTO, MessageDTO, UserDTO } from '../types';
+import { mergeAckMessage, mergeIncomingMessage } from '../lib/messageMerge';
 
 interface ChatState {
   me: UserDTO | null;
@@ -27,6 +28,7 @@ interface ChatState {
   addMessage: (message: ClientMessage) => void;
   replaceTempMessage: (clientTempId: string, message: MessageDTO) => void;
   markTempFailed: (clientTempId: string) => void;
+  applyLocalPreview: (message: ClientMessage) => void;
   updateMessage: (message: MessageDTO) => void;
   setTyping: (conversationId: string, userId: string, isTyping: boolean) => void;
   setPinned: (conversationId: string, messages: MessageDTO[]) => void;
@@ -95,24 +97,25 @@ export const useChatStore = create<ChatState>((set) => ({
   addMessage: (message) =>
     set((state) => {
       const existing = state.messagesByConv[message.conversationId] ?? [];
-      if (existing.some((m) => m.id === message.id)) return state;
+      // Optimistic temps append as-is; server messages reconcile against
+      // any pending temp so broadcast + ack never double-render a send.
+      const next = message.clientTempId
+        ? existing.some((m) => m.id === message.id)
+          ? existing
+          : [...existing, message]
+        : mergeIncomingMessage(existing, message, state.me?.id ?? null);
+      if (next === existing) return state;
       return {
-        messagesByConv: {
-          ...state.messagesByConv,
-          [message.conversationId]: [...existing, message],
-        },
+        messagesByConv: { ...state.messagesByConv, [message.conversationId]: next },
       };
     }),
   replaceTempMessage: (clientTempId, message) =>
     set((state) => {
       const existing = state.messagesByConv[message.conversationId] ?? [];
-      const withoutTemp = existing.filter((m) => m.clientTempId !== clientTempId);
-      const alreadyThere = withoutTemp.some((m) => m.id === message.id);
+      const next = mergeAckMessage(existing, clientTempId, message);
+      if (next === existing) return state;
       return {
-        messagesByConv: {
-          ...state.messagesByConv,
-          [message.conversationId]: alreadyThere ? withoutTemp : [...withoutTemp, message],
-        },
+        messagesByConv: { ...state.messagesByConv, [message.conversationId]: next },
       };
     }),
   markTempFailed: (clientTempId) =>
@@ -125,6 +128,32 @@ export const useChatStore = create<ChatState>((set) => ({
       }
       return { messagesByConv };
     }),
+  applyLocalPreview: (message) =>
+    set((state) => ({
+      conversations: sortConversations(
+        state.conversations.map((c) =>
+          c.id === message.conversationId
+            ? {
+                ...c,
+                updatedAt: message.sentAt,
+                lastMessage: {
+                  messageId: message.id,
+                  senderId: message.senderId,
+                  preview:
+                    message.type === 'image'
+                      ? '📷 Photo'
+                      : message.type === 'voice'
+                        ? '🎤 Voice message'
+                        : message.type === 'gif'
+                          ? 'GIF'
+                          : (message.body ?? '').slice(0, 200),
+                  sentAt: message.sentAt,
+                },
+              }
+            : c,
+        ),
+      ),
+    })),
   updateMessage: (message) =>
     set((state) => {
       const existing = state.messagesByConv[message.conversationId];
