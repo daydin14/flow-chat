@@ -134,10 +134,18 @@ h3 {
   background: transparent;
 }
 
-/* Soft focus rings everywhere */
-:focus-visible {
+/* Soft focus rings on interactive controls. Text fields are excluded:
+   their pill containers carry the ring, and a rectangular outline inside
+   a pill reads as dated. (Unlayered CSS would beat Tailwind's
+   outline-none utility, hence the :not() scope.) */
+:focus-visible:not(input):not(textarea):not(select) {
   outline: 2px solid color-mix(in oklab, var(--color-primary) 55%, transparent);
   outline-offset: 2px;
+}
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
 }
 
 /* ---- Component softening (global, presentation only) ---- */
@@ -164,9 +172,9 @@ h3 {
 .input:focus,
 .textarea:focus,
 .select:focus {
-  outline: 2px solid color-mix(in oklab, var(--color-primary) 40%, transparent);
-  outline-offset: 0;
+  outline: none;
   border-color: transparent;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 40%, transparent);
 }
 .badge {
   border-radius: 9999px;
@@ -302,4 +310,26 @@ h3 {
   .typing-dot {
     animation: none;
   }
+}
+
+/* Dark theme contrast fixes (live-test findings) */
+[data-theme="dark"] .flow-gradient-text {
+  background-image: linear-gradient(135deg, #a5b4fc 0%, #c4b5fd 55%, #d8b4fe 100%);
+}
+[data-theme="dark"] .chat-bg {
+  background:
+    radial-gradient(
+      42rem 30rem at 85% -10%,
+      color-mix(in oklab, #8b5cf6 6%, transparent),
+      transparent 65%
+    ),
+    radial-gradient(
+      36rem 26rem at -10% 110%,
+      color-mix(in oklab, #6366f1 5%, transparent),
+      transparent 65%
+    ),
+    var(--color-base-200);
+}
+[data-theme="dark"] .glass {
+  background-color: color-mix(in oklab, var(--color-base-100) 88%, transparent);
 }
