@@ -9,6 +9,10 @@ import { authRouter } from './routes/auth.js';
 import { usersRouter } from './routes/users.js';
 import { conversationsRouter } from './routes/conversations.js';
 import { uploadsRouter } from './routes/uploads.js';
+import { messagesRouter } from './routes/messages.js';
+import { linkPreviewRouter } from './routes/linkPreview.js';
+import { gifsRouter } from './routes/gifs.js';
+import { pushRouter } from './routes/push.js';
 import { HttpError } from './services/chatService.js';
 import { createSocketServer } from './sockets/index.js';
 
@@ -48,6 +52,10 @@ export function createApp(): { app: express.Express; httpServer: HttpServer } {
   app.use('/api/users', writeLimiter, usersRouter);
   app.use('/api/conversations', writeLimiter, conversationsRouter(io));
   app.use('/api/uploads', writeLimiter, uploadsRouter);
+  app.use('/api/messages', writeLimiter, messagesRouter);
+  app.use('/api/link-preview', writeLimiter, linkPreviewRouter);
+  app.use('/api/gifs', writeLimiter, gifsRouter);
+  app.use('/api/push', writeLimiter, pushRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not found' });
