@@ -17,12 +17,18 @@ export interface ReadableMessage {
   readBy: { userId: string; readAt: Date }[];
   deliveredTo: { userId: string; deliveredAt: Date }[];
   deletedAt?: Date | null;
+  type?: string;
 }
 
-/** Unread = sent by someone else and not yet read by this user. */
+/** Unread = sent by someone else, not yet read by this user, and neither a
+ *  system notice nor deleted. Mirrors unreadCountFor in chatService. */
 export function countUnread(messages: ReadableMessage[], userId: string): number {
   return messages.filter(
-    (m) => m.senderId !== userId && !m.readBy.some((r) => r.userId === userId),
+    (m) =>
+      m.senderId !== userId &&
+      m.type !== 'system' &&
+      !m.deletedAt &&
+      !m.readBy.some((r) => r.userId === userId),
   ).length;
 }
 
