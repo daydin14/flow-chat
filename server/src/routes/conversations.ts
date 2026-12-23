@@ -46,9 +46,12 @@ export function conversationsRouter(io: SocketServer) {
         : await createGroup(req.userId!, body.name, body.participantIds);
 
     const dto = await getConversationDTO(String(conversation._id), req.userId!);
-    // Let every participant's other devices/clients see the new conversation.
+    // Let every participant's other devices/clients see the new conversation,
+    // and join their live sockets to the room so the first messages arrive
+    // live even if they connected before the conversation existed.
     for (const p of dto.participants) {
       io.to(`user:${p.id}`).emit('conversation:updated', dto);
+      io.in(`user:${p.id}`).socketsJoin(`conv:${dto.id}`);
     }
     res.status(201).json({ conversation: dto });
   });
