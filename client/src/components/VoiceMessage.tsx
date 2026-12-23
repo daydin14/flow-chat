@@ -4,6 +4,7 @@ interface VoiceMessageProps {
   url: string;
   durationSec?: number;
   peaks?: number[];
+  isMine?: boolean;
 }
 
 function formatDuration(sec: number): string {
@@ -23,7 +24,7 @@ function fallbackPeaks(seed: string): number[] {
   });
 }
 
-export function VoiceMessage({ url, durationSec, peaks }: VoiceMessageProps) {
+export function VoiceMessage({ url, durationSec, peaks, isMine }: VoiceMessageProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
@@ -77,7 +78,9 @@ export function VoiceMessage({ url, durationSec, peaks }: VoiceMessageProps) {
     <div className="flex min-w-52 items-center gap-2" onClick={(e) => e.stopPropagation()}>
       <audio ref={audioRef} src={url} preload="metadata" />
       <button
-        className="btn btn-circle btn-sm shrink-0"
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm shadow-sm transition-transform hover:scale-105 active:scale-95 ${
+          isMine ? 'bg-white text-indigo-600' : 'flow-gradient text-white'
+        }`}
         onClick={toggle}
         aria-label={playing ? 'Pause voice message' : 'Play voice message'}
       >
