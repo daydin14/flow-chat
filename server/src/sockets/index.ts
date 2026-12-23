@@ -1,0 +1,260 @@
+import type { Server as HttpServer } from 'node:http';
+import { Server, type Socket } from 'socket.io';
+import { z } from 'zod';
+import { config } from '../config.js';
+import { verifyIdToken } from '../lib/firebaseAdmin.js';
+import { Conversation } from '../models/Conversation.js';
+import { Message } from '../models/Message.js';
+import { User } from '../models/User.js';
+import {
+  HttpError,
+  getConversationDTO,
+  markConversationRead,
+  requireParticipant,
+  saveMessage,
+} from '../services/chatService.js';
+import { toggleReaction } from '../services/logic.js';
+import { toMessageDTO } from '../services/serializers.js';
+import { addSocket, isOnline, onlineAmong, removeSocket } from './presence.js';
+
+interface SocketData {
+  userId: string;
+}
+
+type Ack<T> = (response: { ok: true; data: T } | { ok: false; error: string }) => void;
+
+const sendSchema = z.object({
+  conversationId: z.string().min(1),
+  clientTempId: z.string().min(1).max(64),
+  type: z.enum(['text', 'image', 'voice', 'file']),
+  body: z.string().trim().max(4000).optional(),
+  mediaUrl: z.string().url().optional(),
+  mediaMeta: z
+    .object({
+      width: z.number().positive().optional(),
+      height: z.number().positive().optional(),
+      durationSec: z.number().positive().optional(),
+      sizeBytes: z.number().positive().max(25 * 1024 * 1024).optional(),
+      mimeType: z.string().max(100).optional(),
+    })
+    .optional(),
+  replyToId: z.string().min(1).optional(),
+});
+
+const typingSchema = z.object({ conversationId: z.string().min(1) });
+const readSchema = z.object({
+  conversationId: z.string().min(1),
+  messageId: z.string().min(1),
+});
+const reactSchema = z.object({
+  messageId: z.string().min(1),
+  emoji: z.string().min(1).max(16),
+});
+const editSchema = z.object({
+  messageId: z.string().min(1),
+  body: z.string().trim().min(1).max(4000),
+});
+const deleteSchema = z.object({ messageId: z.string().min(1) });
+
+async function coParticipantIds(userId: string): Promise<string[]> {
+  const conversations = await Conversation.find({ participantIds: userId })
+    .select('participantIds')
+    .lean();
+  const ids = new Set<string>();
+  for (const c of conversations) {
+    for (const p of c.participantIds) {
+      const id = String(p);
+      if (id !== userId) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+export function createSocketServer(httpServer: HttpServer): Server {
+  const io = new Server(httpServer, {
+    cors: { origin: config.CLIENT_ORIGIN, credentials: true },
+  });
+
+  // Handshake auth: same Firebase ID token as REST, verified server-side.
+  io.use(async (socket, next) => {
+    try {
+      const token = socket.handshake.auth?.token;
+      if (typeof token !== 'string' || !token) return next(new Error('Missing auth token'));
+      const identity = await verifyIdToken(token);
+      if (!identity) return next(new Error('Auth is not configured on the server yet'));
+      const user = await User.findOne({ firebaseUid: identity.firebaseUid }).select('_id').lean();
+      if (!user) return next(new Error('Profile not synced yet'));
+      (socket.data as SocketData).userId = String(user._id);
+      next();
+    } catch {
+      next(new Error('Invalid or expired token'));
+    }
+  });
+
+  io.on('connection', async (socket: Socket) => {
+    const userId = (socket.data as SocketData).userId;
+    socket.join(`user:${userId}`);
+
+    const conversations = await Conversation.find({ participantIds: userId })
+      .select('_id')
+      .lean();
+    for (const c of conversations) socket.join(`conv:${String(c._id)}`);
+
+    const cameOnline = addSocket(userId, socket.id);
+    const peers = await coParticipantIds(userId);
+    // Snapshot of who is online right now, for this socket only.
+    socket.emit('presence:snapshot', {
+      onlineUserIds: onlineAmong(peers),
+    });
+    if (cameOnline) {
+      for (const peerId of peers) {
+        io.to(`user:${peerId}`).emit('presence', { userId, online: true, lastSeenAt: null });
+      }
+    }
+
+    const fail = (ack: Ack<never> | undefined, err: unknown) => {
+      const message = err instanceof HttpError ? err.message : 'Something went wrong';
+      if (typeof ack === 'function') ack({ ok: false, error: message });
+    };
+
+    socket.on('message:send', async (payload: unknown, ack?: Ack<unknown>) => {
+      try {
+        const input = sendSchema.parse(payload);
+        if (input.type === 'text' && !input.body) throw new HttpError(400, 'Message body is empty');
+        if (input.type !== 'text' && !input.mediaUrl) {
+          throw new HttpError(400, 'Media message needs a mediaUrl');
+        }
+        const conversation = await requireParticipant(input.conversationId, userId);
+        const participantIds = conversation.participantIds.map(String);
+        const message = await saveMessage(userId, input, onlineAmong(participantIds));
+
+        socket.join(`conv:${input.conversationId}`);
+        io.to(`conv:${input.conversationId}`).emit('message:new', message);
+        // Refresh conversation lists (last message + unread) for everyone.
+        await Promise.all(
+          participantIds.map(async (pid) => {
+            io.to(`user:${pid}`).emit(
+              'conversation:updated',
+              await getConversationDTO(input.conversationId, pid),
+            );
+          }),
+        );
+        if (typeof ack === 'function') {
+          ack({ ok: true, data: { clientTempId: input.clientTempId, message } });
+        }
+      } catch (err) {
+        fail(ack as Ack<never>, err);
+      }
+    });
+
+    const typing = (isTyping: boolean) => async (payload: unknown) => {
+      try {
+        const { conversationId } = typingSchema.parse(payload);
+        await requireParticipant(conversationId, userId);
+        socket.to(`conv:${conversationId}`).emit('typing', {
+          conversationId,
+          userId,
+          isTyping,
+        });
+      } catch {
+        // Typing is best-effort; never surface errors for it.
+      }
+    };
+    socket.on('typing:start', typing(true));
+    socket.on('typing:stop', typing(false));
+
+    socket.on('message:read', async (payload: unknown, ack?: Ack<unknown>) => {
+      try {
+        const { conversationId, messageId } = readSchema.parse(payload);
+        const updated = await markConversationRead(conversationId, userId, messageId);
+        for (const message of updated) {
+          io.to(`conv:${conversationId}`).emit('message:updated', message);
+        }
+        io.to(`user:${userId}`).emit(
+          'conversation:updated',
+          await getConversationDTO(conversationId, userId),
+        );
+        if (typeof ack === 'function') ack({ ok: true, data: { updated: updated.length } });
+      } catch (err) {
+        fail(ack as Ack<never>, err);
+      }
+    });
+
+    socket.on('message:react', async (payload: unknown, ack?: Ack<unknown>) => {
+      try {
+        const { messageId, emoji } = reactSchema.parse(payload);
+        const message = await Message.findById(messageId);
+        if (!message) throw new HttpError(404, 'Message not found');
+        await requireParticipant(String(message.conversationId), userId);
+        message.reactions = toggleReaction(
+          message.reactions.map((r) => ({ userId: String(r.userId), emoji: r.emoji })),
+          userId,
+          emoji,
+        ) as unknown as typeof message.reactions;
+        await message.save();
+        const dto = toMessageDTO(message.toObject());
+        io.to(`conv:${String(message.conversationId)}`).emit('message:updated', dto);
+        if (typeof ack === 'function') ack({ ok: true, data: dto });
+      } catch (err) {
+        fail(ack as Ack<never>, err);
+      }
+    });
+
+    socket.on('message:edit', async (payload: unknown, ack?: Ack<unknown>) => {
+      try {
+        const { messageId, body } = editSchema.parse(payload);
+        const message = await Message.findById(messageId);
+        if (!message) throw new HttpError(404, 'Message not found');
+        if (String(message.senderId) !== userId) {
+          throw new HttpError(403, 'You can only edit your own messages');
+        }
+        if (message.deletedAt) throw new HttpError(400, 'Message was deleted');
+        message.body = body;
+        message.editedAt = new Date();
+        await message.save();
+        const dto = toMessageDTO(message.toObject());
+        io.to(`conv:${String(message.conversationId)}`).emit('message:updated', dto);
+        if (typeof ack === 'function') ack({ ok: true, data: dto });
+      } catch (err) {
+        fail(ack as Ack<never>, err);
+      }
+    });
+
+    socket.on('message:delete', async (payload: unknown, ack?: Ack<unknown>) => {
+      try {
+        const { messageId } = deleteSchema.parse(payload);
+        const message = await Message.findById(messageId);
+        if (!message) throw new HttpError(404, 'Message not found');
+        if (String(message.senderId) !== userId) {
+          throw new HttpError(403, 'You can only delete your own messages');
+        }
+        message.deletedAt = new Date();
+        message.body = null;
+        message.mediaUrl = null;
+        await message.save();
+        const dto = toMessageDTO(message.toObject());
+        io.to(`conv:${String(message.conversationId)}`).emit('message:updated', dto);
+        if (typeof ack === 'function') ack({ ok: true, data: dto });
+      } catch (err) {
+        fail(ack as Ack<never>, err);
+      }
+    });
+
+    socket.on('disconnect', async () => {
+      const wentOffline = removeSocket(userId, socket.id);
+      if (!wentOffline || isOnline(userId)) return;
+      const lastSeenAt = new Date();
+      await User.updateOne({ _id: userId }, { $set: { lastSeenAt } });
+      const peersNow = await coParticipantIds(userId);
+      for (const peerId of peersNow) {
+        io.to(`user:${peerId}`).emit('presence', {
+          userId,
+          online: false,
+          lastSeenAt: lastSeenAt.toISOString(),
+        });
+      }
+    });
+  });
+
+  return io;
+}
