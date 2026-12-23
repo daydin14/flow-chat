@@ -16,6 +16,9 @@ const envSchema = z.object({
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
+  // Phase 3 (optional — Flow AI degrades gracefully when unset):
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -39,3 +42,5 @@ export const tenorConfigured = Boolean(config.TENOR_API_KEY);
 export const pushConfigured = Boolean(
   config.VAPID_PUBLIC_KEY && config.VAPID_PRIVATE_KEY && config.VAPID_SUBJECT,
 );
+
+export const aiConfigured = Boolean(config.GEMINI_API_KEY);
