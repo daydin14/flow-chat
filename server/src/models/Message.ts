@@ -30,7 +30,7 @@ const messageSchema = new Schema(
     senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     type: {
       type: String,
-      enum: ['text', 'image', 'voice', 'file', 'system'],
+      enum: ['text', 'image', 'voice', 'gif', 'file', 'system'],
       required: true,
     },
     body: { type: String, default: null, maxlength: 4000 },
@@ -43,6 +43,7 @@ const messageSchema = new Schema(
           durationSec: Number,
           sizeBytes: Number,
           mimeType: String,
+          peaks: { type: [Number], default: undefined },
         },
         { _id: false },
       ),
@@ -53,6 +54,10 @@ const messageSchema = new Schema(
     readBy: { type: [readReceiptSchema], default: [] },
     deliveredTo: { type: [deliveryReceiptSchema], default: [] },
     editedAt: { type: Date, default: null },
+    // Phase 2: pins are conversation-wide; stars are per-user and private.
+    pinnedAt: { type: Date, default: null },
+    pinnedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    starredBy: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     deletedAt: { type: Date, default: null },
     sentAt: { type: Date, default: () => new Date() },
   },
@@ -60,6 +65,8 @@ const messageSchema = new Schema(
 );
 
 messageSchema.index({ conversationId: 1, sentAt: -1 });
+messageSchema.index({ conversationId: 1, pinnedAt: -1 });
+messageSchema.index({ starredBy: 1, sentAt: -1 });
 
 export type MessageDoc = InferSchemaType<typeof messageSchema>;
 export const Message = model('Message', messageSchema);

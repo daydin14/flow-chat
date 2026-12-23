@@ -2,7 +2,16 @@ import { Types } from 'mongoose';
 import { Conversation } from '../models/Conversation.js';
 import { Message } from '../models/Message.js';
 import { User } from '../models/User.js';
-import { directConversationKey, messagePreview } from './logic.js';
+import {
+  applyPin,
+  applyStar,
+  buildSearchFilter,
+  canManageGroup,
+  canRemoveMember,
+  directConversationKey,
+  messagePreview,
+  type GroupLike,
+} from './logic.js';
 import { toConversationDTO, toMessageDTO } from './serializers.js';
 import type { ConversationDTO, MessageDTO, MessageType, MediaMeta } from '../types.js';
 
@@ -130,7 +139,7 @@ export async function listMessages(
   const hasMore = docs.length > limit;
   const page = hasMore ? docs.slice(0, limit) : docs;
   return {
-    messages: page.map(toMessageDTO).reverse(), // oldest → newest for display
+    messages: page.map((m) => toMessageDTO(m, userId)).reverse(), // oldest → newest
     nextCursor: hasMore ? page[page.length - 1].sentAt.toISOString() : null,
   };
 }
@@ -212,5 +221,279 @@ export async function markConversationRead(
     { $push: { readBy: { userId: oid(userId), readAt: now } } },
   );
   const updated = await Message.find({ _id: { $in: unread.map((m) => m._id) } }).lean();
-  return updated.map(toMessageDTO);
+  return updated.map((m) => toMessageDTO(m, userId));
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 2                                                             */
+/* ------------------------------------------------------------------ */
+
+/** In-conversation message search, newest first, cursor-paginated. */
+export async function searchMessages(
+  conversationId: string,
+  userId: string,
+  query: string,
+  cursor: string | undefined,
+  limit: number,
+): Promise<{ messages: MessageDTO[]; nextCursor: string | null }> {
+  await requireParticipant(conversationId, userId);
+  if (cursor && Number.isNaN(new Date(cursor).getTime())) {
+    throw new HttpError(400, 'Invalid cursor');
+  }
+  const filter = buildSearchFilter(conversationId, query, cursor);
+  filter.conversationId = oid(conversationId);
+  const docs = await Message.find(filter).sort({ sentAt: -1 }).limit(limit + 1).lean();
+  const hasMore = docs.length > limit;
+  const page = hasMore ? docs.slice(0, limit) : docs;
+  return {
+    messages: page.map((m) => toMessageDTO(m, userId)),
+    nextCursor: hasMore ? page[page.length - 1].sentAt.toISOString() : null,
+  };
+}
+
+/** Pinned messages in a conversation, most recently pinned first. */
+export async function listPinnedMessages(
+  conversationId: string,
+  userId: string,
+): Promise<MessageDTO[]> {
+  await requireParticipant(conversationId, userId);
+  const docs = await Message.find({
+    conversationId: oid(conversationId),
+    pinnedAt: { $ne: null },
+    deletedAt: null,
+  })
+    .sort({ pinnedAt: -1 })
+    .limit(50)
+    .lean();
+  return docs.map((m) => toMessageDTO(m, userId));
+}
+
+/** The viewer's starred messages across all their conversations. */
+export async function listStarredMessages(userId: string): Promise<MessageDTO[]> {
+  const docs = await Message.find({ starredBy: oid(userId), deletedAt: null })
+    .sort({ sentAt: -1 })
+    .limit(100)
+    .lean();
+  return docs.map((m) => toMessageDTO(m, userId));
+}
+
+async function loadMessageForParticipant(messageId: string, userId: string) {
+  if (!Types.ObjectId.isValid(messageId)) throw new HttpError(404, 'Message not found');
+  const message = await Message.findById(messageId);
+  if (!message) throw new HttpError(404, 'Message not found');
+  await requireParticipant(String(message.conversationId), userId);
+  return message;
+}
+
+/** Pin/unpin (conversation-wide). Returns the broadcast DTO (no star state). */
+export async function setMessagePinned(
+  messageId: string,
+  userId: string,
+  pinned: boolean,
+): Promise<MessageDTO> {
+  const message = await loadMessageForParticipant(messageId, userId);
+  let next: { pinnedAt: Date | null; pinnedBy: string | null };
+  try {
+    next = applyPin(
+      {
+        pinnedAt: message.pinnedAt ?? null,
+        pinnedBy: message.pinnedBy ? String(message.pinnedBy) : null,
+        deletedAt: message.deletedAt,
+      },
+      userId,
+      pinned,
+      new Date(),
+    );
+  } catch (err) {
+    throw new HttpError(400, err instanceof Error ? err.message : 'Cannot pin message');
+  }
+  message.pinnedAt = next.pinnedAt;
+  message.pinnedBy = (next.pinnedBy ? oid(next.pinnedBy) : null) as typeof message.pinnedBy;
+  await message.save();
+  return toMessageDTO(message.toObject());
+}
+
+/** Star/unstar (private to the viewer). Returns DTO with starredByMe set —
+ *  callers must send this only to the acting user, never the whole room. */
+export async function setMessageStarred(
+  messageId: string,
+  userId: string,
+  starred: boolean,
+): Promise<MessageDTO> {
+  const message = await loadMessageForParticipant(messageId, userId);
+  const next = applyStar((message.starredBy ?? []).map(String), userId, starred);
+  message.starredBy = next.map(oid) as unknown as typeof message.starredBy;
+  await message.save();
+  return toMessageDTO(message.toObject(), userId);
+}
+
+/** Saves a system message (group membership changes etc.) and bumps the
+ *  conversation's last-message preview. */
+export async function saveSystemMessage(
+  conversationId: string,
+  actorId: string,
+  body: string,
+): Promise<MessageDTO> {
+  const now = new Date();
+  const doc = await Message.create({
+    conversationId: oid(conversationId),
+    senderId: oid(actorId),
+    type: 'system',
+    body,
+    mediaUrl: null,
+    mediaMeta: null,
+    replyToId: null,
+    reactions: [],
+    readBy: [],
+    deliveredTo: [],
+    sentAt: now,
+  });
+  await Conversation.updateOne(
+    { _id: oid(conversationId) },
+    {
+      $set: {
+        lastMessage: {
+          messageId: doc._id,
+          senderId: oid(actorId),
+          preview: body.slice(0, 200),
+          sentAt: now,
+        },
+        updatedAt: now,
+      },
+    },
+  );
+  return toMessageDTO(doc.toObject());
+}
+
+function asGroupLike(conversation: {
+  type: 'direct' | 'group';
+  createdBy: unknown;
+  participantIds: unknown[];
+}): GroupLike {
+  return {
+    type: conversation.type,
+    createdBy: String(conversation.createdBy),
+    participantIds: conversation.participantIds.map(String),
+  };
+}
+
+async function displayNameOf(userId: string): Promise<string> {
+  const user = await User.findById(userId).select('displayName').lean();
+  return user?.displayName ?? 'Someone';
+}
+
+export interface GroupChangeResult {
+  conversation: ConversationDTO;
+  systemMessage: MessageDTO;
+  /** Participant ids to notify with conversation:updated. */
+  notifyUserIds: string[];
+  /** User who left/was removed and should lose the conversation, if any. */
+  removedUserId?: string;
+}
+
+async function finishGroupChange(
+  conversationId: string,
+  actorId: string,
+  systemBody: string,
+  notifyUserIds: string[],
+  removedUserId?: string,
+): Promise<GroupChangeResult> {
+  const systemMessage = await saveSystemMessage(conversationId, actorId, systemBody);
+  // DTO from the actor's perspective; unread counts differ per user but the
+  // client reconciles its own count for the open chat, and list fetches are
+  // authoritative. Per-user DTOs are built by the route when needed.
+  const conversation = await getConversationDTO(conversationId, actorId);
+  return { conversation, systemMessage, notifyUserIds, removedUserId };
+}
+
+/** Rename a group and/or change its avatar. Any participant may do this. */
+export async function updateGroup(
+  conversationId: string,
+  userId: string,
+  patch: { name?: string; avatarUrl?: string | null },
+): Promise<GroupChangeResult> {
+  const conversation = await requireParticipant(conversationId, userId);
+  if (!canManageGroup(asGroupLike(conversation), userId)) {
+    throw new HttpError(403, 'Only group participants can manage this group');
+  }
+  const actorName = await displayNameOf(userId);
+  const changes: string[] = [];
+  const set: Record<string, unknown> = {};
+  if (patch.name !== undefined && patch.name !== conversation.name) {
+    set.name = patch.name;
+    changes.push(`${actorName} renamed the group to “${patch.name}”`);
+  }
+  if (patch.avatarUrl !== undefined && patch.avatarUrl !== conversation.avatarUrl) {
+    set.avatarUrl = patch.avatarUrl;
+    changes.push(`${actorName} changed the group photo`);
+  }
+  if (Object.keys(set).length > 0) {
+    await Conversation.updateOne({ _id: oid(conversationId) }, { $set: set });
+  }
+  const notify = conversation.participantIds.map(String);
+  return finishGroupChange(
+    conversationId,
+    userId,
+    changes.join(' · ') || `${actorName} updated the group`,
+    notify,
+  );
+}
+
+/** Add members to a group. Any participant may add. */
+export async function addGroupMembers(
+  conversationId: string,
+  userId: string,
+  newMemberIds: string[],
+): Promise<GroupChangeResult> {
+  const conversation = await requireParticipant(conversationId, userId);
+  if (!canManageGroup(asGroupLike(conversation), userId)) {
+    throw new HttpError(403, 'Only group participants can add members');
+  }
+  const existing = new Set(conversation.participantIds.map(String));
+  const toAdd = [...new Set(newMemberIds)].filter((id) => !existing.has(id));
+  if (toAdd.length === 0) throw new HttpError(400, 'Those users are already in the group');
+  const found = await User.find({ _id: { $in: toAdd.map(oid) } })
+    .select('displayName')
+    .lean();
+  if (found.length !== toAdd.length) throw new HttpError(404, 'One or more users not found');
+
+  await Conversation.updateOne(
+    { _id: oid(conversationId) },
+    { $addToSet: { participantIds: { $each: toAdd.map(oid) } } },
+  );
+  const actorName = await displayNameOf(userId);
+  const names = found.map((u) => u.displayName).join(', ');
+  return finishGroupChange(
+    conversationId,
+    userId,
+    `${actorName} added ${names}`,
+    [...existing, ...toAdd],
+  );
+}
+
+/** Remove a member (admin only) or leave (target === actor). */
+export async function removeGroupMember(
+  conversationId: string,
+  userId: string,
+  targetId: string,
+): Promise<GroupChangeResult> {
+  const conversation = await requireParticipant(conversationId, userId);
+  if (!canRemoveMember(asGroupLike(conversation), userId, targetId)) {
+    throw new HttpError(
+      403,
+      userId === targetId
+        ? 'You cannot leave this conversation'
+        : 'Only the group admin can remove other members',
+    );
+  }
+  await Conversation.updateOne(
+    { _id: oid(conversationId) },
+    { $pull: { participantIds: oid(targetId) } },
+  );
+  const actorName = await displayNameOf(userId);
+  const targetName = await displayNameOf(targetId);
+  const body =
+    userId === targetId ? `${actorName} left the group` : `${actorName} removed ${targetName}`;
+  const remaining = conversation.participantIds.map(String).filter((id) => id !== targetId);
+  return finishGroupChange(conversationId, userId, body, remaining, targetId);
 }

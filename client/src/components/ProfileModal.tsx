@@ -1,6 +1,18 @@
 import { useEffect, useState } from 'react';
 import { signOut } from 'firebase/auth';
 import { api, uploadImage } from '../lib/api';
+import {
+  canInstall,
+  isStandalone,
+  onInstallAvailabilityChange,
+  promptInstall,
+} from '../lib/pwa';
+import {
+  currentPushStatus,
+  disablePush,
+  enablePush,
+  type PushStatus,
+} from '../lib/push';
 import { auth } from '../lib/firebase';
 import { useChatStore } from '../stores/chatStore';
 import { Avatar } from './Avatar';
@@ -18,12 +30,30 @@ export function ProfileModal({ onClose }: ProfileModalProps) {
     () => localStorage.getItem('flowchat-theme') ?? 'light',
   );
   const [busy, setBusy] = useState(false);
+  const [pushStatus, setPushStatus] = useState<PushStatus | null>(null);
+  const [installAvailable, setInstallAvailable] = useState(canInstall());
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('flowchat-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    let cancelled = false;
+    currentPushStatus()
+      .then((status) => {
+        if (!cancelled) setPushStatus(status);
+      })
+      .catch(() => {
+        if (!cancelled) setPushStatus('unsupported');
+      });
+    const off = onInstallAvailabilityChange(() => setInstallAvailable(canInstall()));
+    return () => {
+      cancelled = true;
+      off();
+    };
+  }, []);
 
   if (!me) return null;
 
@@ -99,6 +129,53 @@ export function ProfileModal({ onClose }: ProfileModalProps) {
           />
         </label>
         <p className="mt-2 text-xs opacity-60">{me.email}</p>
+
+        <div className="mt-4 flex items-center justify-between">
+          <div>
+            <span className="font-semibold">Notifications</span>
+            <p className="text-xs opacity-60">
+              {pushStatus === 'not-configured'
+                ? 'Push is not configured on the server yet (VAPID keys unset).'
+                : pushStatus === 'unsupported'
+                  ? 'Not supported in this browser.'
+                  : pushStatus === 'denied'
+                    ? 'Blocked in browser settings — allow notifications to enable.'
+                    : 'Get notified about new messages when you are away.'}
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            className="toggle toggle-primary"
+            checked={pushStatus === 'subscribed'}
+            disabled={
+              busy ||
+              pushStatus === null ||
+              pushStatus === 'not-configured' ||
+              pushStatus === 'unsupported' ||
+              pushStatus === 'denied'
+            }
+            onChange={async (e) => {
+              setBusy(true);
+              setError(null);
+              try {
+                setPushStatus(e.target.checked ? await enablePush() : await disablePush());
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Could not update notifications');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        </div>
+
+        {installAvailable && !isStandalone() && (
+          <button
+            className="btn btn-outline btn-sm mt-4 w-full"
+            onClick={() => void promptInstall()}
+          >
+            📲 Install Flow Chat on this device
+          </button>
+        )}
 
         <div className="mt-4 flex items-center justify-between">
           <span className="font-semibold">Dark mode</span>

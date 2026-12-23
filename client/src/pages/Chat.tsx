@@ -3,6 +3,7 @@ import { ChatList } from '../components/ChatList';
 import { ChatWindow } from '../components/ChatWindow';
 import { NewChatModal } from '../components/NewChatModal';
 import { ProfileModal } from '../components/ProfileModal';
+import { StarredModal } from '../components/StarredModal';
 import { useChatStore } from '../stores/chatStore';
 
 export function Chat() {
@@ -12,6 +13,7 @@ export function Chat() {
   const serverWaking = useChatStore((s) => s.serverWaking);
   const [showNewChat, setShowNewChat] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [showStarred, setShowStarred] = useState(false);
 
   const activeConversation = conversations.find((c) => c.id === activeId);
 
@@ -33,6 +35,7 @@ export function Chat() {
             onSelect={setActiveConversation}
             onNewChat={() => setShowNewChat(true)}
             onProfile={() => setShowProfile(true)}
+            onStarred={() => setShowStarred(true)}
           />
         </aside>
         <main className={`min-w-0 flex-1 ${activeConversation ? 'block' : 'hidden md:block'}`}>
@@ -60,6 +63,12 @@ export function Chat() {
         />
       )}
       {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
+      {showStarred && (
+        <StarredModal
+          onClose={() => setShowStarred(false)}
+          onOpenConversation={setActiveConversation}
+        />
+      )}
     </div>
   );
 }

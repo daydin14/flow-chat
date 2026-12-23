@@ -65,6 +65,10 @@ export function connectSocket(token: string): Socket {
     store.getState().upsertConversation(conversation);
   });
 
+  socket.on('conversation:removed', (payload: { conversationId: string }) => {
+    store.getState().removeConversation(payload.conversationId);
+  });
+
   return socket;
 }
 
@@ -107,4 +111,12 @@ export function deleteMessage(messageId: string): Promise<MessageDTO> {
 
 export function emitTyping(conversationId: string, isTyping: boolean) {
   socket?.emit(isTyping ? 'typing:start' : 'typing:stop', { conversationId });
+}
+
+export function pinMessage(messageId: string, pinned: boolean): Promise<MessageDTO> {
+  return emitWithAck('message:pin', { messageId, pinned });
+}
+
+export function starMessage(messageId: string, starred: boolean): Promise<MessageDTO> {
+  return emitWithAck('message:star', { messageId, starred });
 }

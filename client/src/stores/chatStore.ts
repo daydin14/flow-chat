@@ -8,6 +8,7 @@ interface ChatState {
   nextCursorByConv: Record<string, string | null>;
   activeConversationId: string | null;
   typingByConv: Record<string, string[]>;
+  pinnedByConv: Record<string, MessageDTO[]>;
   onlineUserIds: string[];
   lastSeenByUser: Record<string, string>;
   serverWaking: boolean;
@@ -28,6 +29,8 @@ interface ChatState {
   markTempFailed: (clientTempId: string) => void;
   updateMessage: (message: MessageDTO) => void;
   setTyping: (conversationId: string, userId: string, isTyping: boolean) => void;
+  setPinned: (conversationId: string, messages: MessageDTO[]) => void;
+  removeConversation: (conversationId: string) => void;
   setOnlineSnapshot: (userIds: string[]) => void;
   setPresence: (userId: string, online: boolean, lastSeenAt: string | null) => void;
   reset: () => void;
@@ -43,6 +46,7 @@ export const useChatStore = create<ChatState>((set) => ({
   nextCursorByConv: {},
   activeConversationId: null,
   typingByConv: {},
+  pinnedByConv: {},
   onlineUserIds: [],
   lastSeenByUser: {},
   serverWaking: false,
@@ -124,11 +128,29 @@ export const useChatStore = create<ChatState>((set) => ({
   updateMessage: (message) =>
     set((state) => {
       const existing = state.messagesByConv[message.conversationId];
-      if (!existing) return state;
+      // Room broadcasts omit the private starredByMe; keep our known value.
+      const merge = (m: ClientMessage): ClientMessage =>
+        m.id === message.id
+          ? { ...message, starredByMe: message.starredByMe ?? m.starredByMe }
+          : m;
+      const pinned = state.pinnedByConv[message.conversationId];
+      let pinnedByConv = state.pinnedByConv;
+      if (pinned) {
+        const without = pinned.filter((m) => m.id !== message.id);
+        const next =
+          message.pinnedAt && !message.deletedAt
+            ? [message, ...without].sort((a, b) =>
+                (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? ''),
+              )
+            : without;
+        pinnedByConv = { ...pinnedByConv, [message.conversationId]: next };
+      }
+      if (!existing) return { pinnedByConv };
       return {
+        pinnedByConv,
         messagesByConv: {
           ...state.messagesByConv,
-          [message.conversationId]: existing.map((m) => (m.id === message.id ? message : m)),
+          [message.conversationId]: existing.map(merge),
         },
       };
     }),
@@ -139,6 +161,22 @@ export const useChatStore = create<ChatState>((set) => ({
         ? [...new Set([...current, userId])]
         : current.filter((id) => id !== userId);
       return { typingByConv: { ...state.typingByConv, [conversationId]: next } };
+    }),
+  setPinned: (conversationId, messages) =>
+    set((state) => ({ pinnedByConv: { ...state.pinnedByConv, [conversationId]: messages } })),
+  removeConversation: (conversationId) =>
+    set((state) => {
+      const messagesByConv = { ...state.messagesByConv };
+      delete messagesByConv[conversationId];
+      const pinnedByConv = { ...state.pinnedByConv };
+      delete pinnedByConv[conversationId];
+      return {
+        conversations: state.conversations.filter((c) => c.id !== conversationId),
+        messagesByConv,
+        pinnedByConv,
+        activeConversationId:
+          state.activeConversationId === conversationId ? null : state.activeConversationId,
+      };
     }),
   setOnlineSnapshot: (onlineUserIds) => set({ onlineUserIds }),
   setPresence: (userId, online, lastSeenAt) =>
@@ -158,6 +196,7 @@ export const useChatStore = create<ChatState>((set) => ({
       nextCursorByConv: {},
       activeConversationId: null,
       typingByConv: {},
+      pinnedByConv: {},
       onlineUserIds: [],
       lastSeenByUser: {},
     }),

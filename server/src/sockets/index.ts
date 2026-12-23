@@ -12,7 +12,11 @@ import {
   markConversationRead,
   requireParticipant,
   saveMessage,
+  setMessagePinned,
+  setMessageStarred,
 } from '../services/chatService.js';
+import { messagePreview } from '../services/logic.js';
+import { sendPushToUsers } from '../services/push.js';
 import { toggleReaction } from '../services/logic.js';
 import { toMessageDTO } from '../services/serializers.js';
 import { addSocket, isOnline, onlineAmong, removeSocket } from './presence.js';
@@ -26,7 +30,7 @@ type Ack<T> = (response: { ok: true; data: T } | { ok: false; error: string }) =
 const sendSchema = z.object({
   conversationId: z.string().min(1),
   clientTempId: z.string().min(1).max(64),
-  type: z.enum(['text', 'image', 'voice', 'file']),
+  type: z.enum(['text', 'image', 'voice', 'gif', 'file']),
   body: z.string().trim().max(4000).optional(),
   mediaUrl: z.string().url().optional(),
   mediaMeta: z
@@ -36,6 +40,7 @@ const sendSchema = z.object({
       durationSec: z.number().positive().optional(),
       sizeBytes: z.number().positive().max(25 * 1024 * 1024).optional(),
       mimeType: z.string().max(100).optional(),
+      peaks: z.array(z.number().min(0).max(1)).max(64).optional(),
     })
     .optional(),
   replyToId: z.string().min(1).optional(),
@@ -55,6 +60,8 @@ const editSchema = z.object({
   body: z.string().trim().min(1).max(4000),
 });
 const deleteSchema = z.object({ messageId: z.string().min(1) });
+const pinSchema = z.object({ messageId: z.string().min(1), pinned: z.boolean() });
+const starSchema = z.object({ messageId: z.string().min(1), starred: z.boolean() });
 
 async function coParticipantIds(userId: string): Promise<string[]> {
   const conversations = await Conversation.find({ participantIds: userId })
@@ -141,6 +148,22 @@ export function createSocketServer(httpServer: HttpServer): Server {
         );
         if (typeof ack === 'function') {
           ack({ ok: true, data: { clientTempId: input.clientTempId, message } });
+        }
+        // Web Push to participants who are not currently online.
+        // No-op when VAPID env vars are unset.
+        const offlineIds = participantIds.filter((pid) => pid !== userId && !isOnline(pid));
+        if (offlineIds.length > 0) {
+          const sender = await User.findById(userId).select('displayName').lean();
+          const title =
+            conversation.type === 'group' && conversation.name
+              ? `${sender?.displayName ?? 'Someone'} in ${conversation.name}`
+              : (sender?.displayName ?? "Dave's Flow Chat");
+          void sendPushToUsers(offlineIds, {
+            title,
+            body: messagePreview(input.type, input.body),
+            conversationId: input.conversationId,
+            url: '/flow-chat/',
+          }).catch(() => undefined);
         }
       } catch (err) {
         fail(ack as Ack<never>, err);
@@ -229,11 +252,36 @@ export function createSocketServer(httpServer: HttpServer): Server {
           throw new HttpError(403, 'You can only delete your own messages');
         }
         message.deletedAt = new Date();
+        message.pinnedAt = null;
+        message.pinnedBy = null;
         message.body = null;
         message.mediaUrl = null;
         await message.save();
         const dto = toMessageDTO(message.toObject());
         io.to(`conv:${String(message.conversationId)}`).emit('message:updated', dto);
+        if (typeof ack === 'function') ack({ ok: true, data: dto });
+      } catch (err) {
+        fail(ack as Ack<never>, err);
+      }
+    });
+
+    socket.on('message:pin', async (payload: unknown, ack?: Ack<unknown>) => {
+      try {
+        const { messageId, pinned } = pinSchema.parse(payload);
+        const dto = await setMessagePinned(messageId, userId, pinned);
+        io.to(`conv:${dto.conversationId}`).emit('message:updated', dto);
+        if (typeof ack === 'function') ack({ ok: true, data: dto });
+      } catch (err) {
+        fail(ack as Ack<never>, err);
+      }
+    });
+
+    socket.on('message:star', async (payload: unknown, ack?: Ack<unknown>) => {
+      try {
+        const { messageId, starred } = starSchema.parse(payload);
+        const dto = await setMessageStarred(messageId, userId, starred);
+        // Stars are private: only the acting user's own sockets get this.
+        io.to(`user:${userId}`).emit('message:updated', dto);
         if (typeof ack === 'function') ack({ ok: true, data: dto });
       } catch (err) {
         fail(ack as Ack<never>, err);

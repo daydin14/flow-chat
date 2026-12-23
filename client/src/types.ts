@@ -1,4 +1,4 @@
-export type MessageType = 'text' | 'image' | 'voice' | 'file' | 'system';
+export type MessageType = 'text' | 'image' | 'voice' | 'gif' | 'file' | 'system';
 
 export interface MediaMeta {
   width?: number;
@@ -6,6 +6,8 @@ export interface MediaMeta {
   durationSec?: number;
   sizeBytes?: number;
   mimeType?: string;
+  /** Voice-note waveform: ~32 normalized peak values (0..1). */
+  peaks?: number[];
 }
 
 export interface UserDTO {
@@ -23,6 +25,8 @@ export interface ConversationDTO {
   name: string | null;
   avatarUrl: string | null;
   participants: UserDTO[];
+  /** Creator; for groups this is the admin who can remove other members. */
+  createdBy: string;
   lastMessage: {
     messageId: string;
     senderId: string;
@@ -47,7 +51,32 @@ export interface MessageDTO {
   deliveredTo: { userId: string; deliveredAt: string }[];
   editedAt: string | null;
   deletedAt: string | null;
+  /** Pin state is shared by the whole conversation. */
+  pinnedAt: string | null;
+  pinnedBy: string | null;
+  /** Star state is private: only set when serialized for a specific viewer.
+   *  Room-wide broadcasts omit it; clients keep their last known value. */
+  starredByMe?: boolean;
   sentAt: string;
+}
+
+export interface LinkPreviewDTO {
+  url: string;
+  title: string | null;
+  description: string | null;
+  imageUrl: string | null;
+  siteName: string | null;
+}
+
+export interface GifDTO {
+  id: string;
+  title: string;
+  /** Full-size GIF URL sent as the message media. */
+  url: string;
+  /** Smaller preview for the picker grid. */
+  previewUrl: string;
+  width: number;
+  height: number;
 }
 
 /** A message as held by the client, including optimistic-send state. */

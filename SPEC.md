@@ -1,6 +1,6 @@
 # Dave's Flow Chat — Specification
 
-**Version:** 1.0 (spec-first, approved decisions baked in)
+**Version:** 1.1 (Phase 1 + Phase 2 built; Phase 3 next)
 **Date:** 2026-12-22
 **Owner:** David Aydin
 
@@ -174,7 +174,7 @@ noted as the scaling path if it ever outgrows free tier.
 - Deployed: GitHub Pages frontend + Railway backend, live demo link
 - README with screenshots, architecture diagram, free-tier notes
 
-### Phase 2 — Polish
+### Phase 2 — Polish ✅ (built 2026-12-22, v1.1.0)
 - Voice notes (record, waveform-ish playback, duration)
 - Message search within a conversation
 - Edit/delete messages, pinned + starred messages
