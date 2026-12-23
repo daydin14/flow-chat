@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import type { ClientMessage } from '../types';
 import { formatTime } from '../lib/format';
-import { deleteMessage, editMessage, reactToMessage } from '../lib/socket';
+import {
+  deleteMessage,
+  editMessage,
+  pinMessage,
+  reactToMessage,
+  starMessage,
+} from '../lib/socket';
+import { LinkPreviewCard, firstUrl } from './LinkPreviewCard';
+import { VoiceMessage } from './VoiceMessage';
 import { useChatStore } from '../stores/chatStore';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
@@ -15,6 +23,7 @@ interface MessageBubbleProps {
   replyToSenderName: string | undefined;
   otherParticipantIds: string[];
   onReply: (message: ClientMessage) => void;
+  highlighted?: boolean;
 }
 
 function Ticks({ message, otherParticipantIds }: { message: ClientMessage; otherParticipantIds: string[] }) {
@@ -41,6 +50,7 @@ export function MessageBubble({
   replyToSenderName,
   otherParticipantIds,
   onReply,
+  highlighted,
 }: MessageBubbleProps) {
   const me = useChatStore((s) => s.me);
   const [showActions, setShowActions] = useState(false);
@@ -67,8 +77,25 @@ export function MessageBubble({
     setShowActions(false);
   };
 
+  if (message.type === 'system') {
+    return (
+      <div className="flex justify-center py-1">
+        <span className="rounded-full bg-base-200 px-3 py-1 text-center text-xs opacity-80">
+          {message.body}
+        </span>
+      </div>
+    );
+  }
+
+  const previewUrl = !deleted && message.type === 'text' ? firstUrl(message.body) : null;
+
   return (
-    <div className={`chat ${isMine ? 'chat-end' : 'chat-start'}`}>
+    <div
+      id={`msg-${message.id}`}
+      className={`chat scroll-mt-24 ${isMine ? 'chat-end' : 'chat-start'} ${
+        highlighted ? 'rounded-box bg-warning/20 transition-colors' : ''
+      }`}
+    >
       {showSenderName && !isMine && <div className="chat-header text-xs opacity-60">{senderName}</div>}
       <div
         className={`chat-bubble relative ${isMine ? 'chat-bubble-primary' : ''} ${
@@ -84,7 +111,11 @@ export function MessageBubble({
                 ? 'This message was deleted'
                 : replyTo.type === 'image'
                   ? '📷 Photo'
-                  : replyTo.body}
+                  : replyTo.type === 'voice'
+                    ? '🎤 Voice message'
+                    : replyTo.type === 'gif'
+                      ? 'GIF'
+                      : replyTo.body}
             </div>
           </div>
         )}
@@ -92,18 +123,28 @@ export function MessageBubble({
           <span className="italic opacity-70">This message was deleted</span>
         ) : (
           <>
-            {message.type === 'image' && message.mediaUrl && (
+            {(message.type === 'image' || message.type === 'gif') && message.mediaUrl && (
               <img
                 src={message.mediaUrl}
-                alt="Shared"
+                alt={message.type === 'gif' ? 'GIF' : 'Shared'}
                 className="mb-1 max-h-72 rounded-lg object-cover"
                 loading="lazy"
               />
             )}
+            {message.type === 'voice' && message.mediaUrl && (
+              <VoiceMessage
+                url={message.mediaUrl}
+                durationSec={message.mediaMeta?.durationSec}
+                peaks={message.mediaMeta?.peaks}
+              />
+            )}
             {message.body && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
+            {previewUrl && <LinkPreviewCard url={previewUrl} />}
           </>
         )}
         <div className="mt-1 flex items-center justify-end gap-1 text-[11px] opacity-70">
+          {message.pinnedAt && !deleted && <span title="Pinned">📌</span>}
+          {message.starredByMe && !deleted && <span title="Starred by you">⭐</span>}
           {message.editedAt && !deleted && <span>edited</span>}
           <span>{formatTime(message.sentAt)}</span>
           {isMine && <Ticks message={message} otherParticipantIds={otherParticipantIds} />}
@@ -145,6 +186,24 @@ export function MessageBubble({
             }}
           >
             Reply
+          </button>
+          <button
+            className="btn btn-ghost btn-xs"
+            onClick={() => {
+              void pinMessage(message.id, !message.pinnedAt).catch(() => undefined);
+              setShowActions(false);
+            }}
+          >
+            {message.pinnedAt ? 'Unpin' : 'Pin'}
+          </button>
+          <button
+            className="btn btn-ghost btn-xs"
+            onClick={() => {
+              void starMessage(message.id, !message.starredByMe).catch(() => undefined);
+              setShowActions(false);
+            }}
+          >
+            {message.starredByMe ? 'Unstar' : 'Star'}
           </button>
           {isMine && message.type === 'text' && (
             <button className="btn btn-ghost btn-xs" onClick={handleEdit}>
