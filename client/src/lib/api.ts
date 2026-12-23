@@ -1,5 +1,13 @@
 import { auth } from './firebase';
-import type { ConversationDTO, GifDTO, LinkPreviewDTO, MessageDTO, UserDTO } from '../types';
+import type {
+  ConversationDTO,
+  FlowActionItem,
+  FlowTranslation,
+  GifDTO,
+  LinkPreviewDTO,
+  MessageDTO,
+  UserDTO,
+} from '../types';
 
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ??
   'http://localhost:4000';
@@ -176,6 +184,51 @@ export const api = {
     return request('/api/push/subscribe', {
       method: 'DELETE',
       body: JSON.stringify({ endpoint }),
+    });
+  },
+
+  /* ---------------- Phase 3: Flow AI ----------------
+     Every call below is an explicit user action (button press / @Flow
+     mention). Message content is never sent to the AI automatically. */
+
+  aiStatus(): Promise<{ configured: boolean }> {
+    return request('/api/ai/status');
+  },
+
+  aiSummarize(conversationId: string): Promise<{ summary: string; messageCount: number }> {
+    return request('/api/ai/summarize', {
+      method: 'POST',
+      body: JSON.stringify({ conversationId }),
+    });
+  },
+
+  aiSmartReplies(conversationId: string): Promise<{ replies: string[] }> {
+    return request('/api/ai/smart-replies', {
+      method: 'POST',
+      body: JSON.stringify({ conversationId }),
+    });
+  },
+
+  aiTranslate(messageId: string, targetLanguage?: string): Promise<FlowTranslation> {
+    return request('/api/ai/translate', {
+      method: 'POST',
+      body: JSON.stringify({ messageId, targetLanguage }),
+    });
+  },
+
+  aiActionItems(
+    conversationId: string,
+  ): Promise<{ items: FlowActionItem[]; messageCount: number }> {
+    return request('/api/ai/action-items', {
+      method: 'POST',
+      body: JSON.stringify({ conversationId }),
+    });
+  },
+
+  aiAsk(conversationId: string, question: string): Promise<{ answer: string }> {
+    return request('/api/ai/ask', {
+      method: 'POST',
+      body: JSON.stringify({ conversationId, question }),
     });
   },
 };

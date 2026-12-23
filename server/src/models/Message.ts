@@ -30,7 +30,7 @@ const messageSchema = new Schema(
     senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     type: {
       type: String,
-      enum: ['text', 'image', 'voice', 'gif', 'file', 'system'],
+      enum: ['text', 'image', 'voice', 'gif', 'file', 'system', 'flow'],
       required: true,
     },
     body: { type: String, default: null, maxlength: 4000 },

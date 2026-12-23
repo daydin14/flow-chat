@@ -50,6 +50,13 @@ export function connectSocket(token: string): Socket {
     },
   );
 
+  socket.on(
+    'flow:thinking',
+    (payload: { conversationId: string; thinking: boolean }) => {
+      store.getState().setFlowThinking(payload.conversationId, payload.thinking);
+    },
+  );
+
   socket.on('presence:snapshot', (payload: { onlineUserIds: string[] }) => {
     store.getState().setOnlineSnapshot(payload.onlineUserIds);
   });

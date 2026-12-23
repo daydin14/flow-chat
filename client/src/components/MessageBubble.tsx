@@ -13,6 +13,9 @@ import { LinkPreviewCard, firstUrl } from './LinkPreviewCard';
 import { VoiceMessage } from './VoiceMessage';
 import { useChatStore } from '../stores/chatStore';
 import { toastError } from '../stores/toastStore';
+import { api } from '../lib/api';
+import { flowErrorMessage, useFlowConfigured } from '../lib/flow';
+import type { FlowTranslation } from '../types';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
 
@@ -63,7 +66,11 @@ export function MessageBubble({
   highlighted,
 }: MessageBubbleProps) {
   const me = useChatStore((s) => s.me);
+  const flowConfigured = useFlowConfigured();
   const [showActions, setShowActions] = useState(false);
+  const [translation, setTranslation] = useState<FlowTranslation | null>(null);
+  const [translating, setTranslating] = useState(false);
+  const isFlow = message.type === 'flow';
   const deleted = Boolean(message.deletedAt);
 
   const reactionCounts = message.reactions.reduce<Record<string, number>>((acc, r) => {
@@ -90,6 +97,22 @@ export function MessageBubble({
       );
     }
     setShowActions(false);
+  };
+
+  const handleTranslate = async () => {
+    setShowActions(false);
+    if (translation) {
+      setTranslation(null);
+      return;
+    }
+    setTranslating(true);
+    try {
+      setTranslation(await api.aiTranslate(message.id));
+    } catch (err) {
+      toastError(flowErrorMessage(err, "Couldn't translate — try again."));
+    } finally {
+      setTranslating(false);
+    }
   };
 
   if (message.type === 'system') {
@@ -131,17 +154,35 @@ export function MessageBubble({
       }`}
     >
       <div className={`flex items-end gap-2 ${isMine ? 'flex-row-reverse' : ''}`}>
-        {isGroup && !isMine && (
+        {isFlow ? (
           <span className="w-9 shrink-0">
             {lastOfGroup && (
-              <Avatar name={senderName} avatarUrl={senderAvatarUrl ?? null} size="sm" />
+              <span
+                className="flow-gradient flex aspect-square w-9 items-center justify-center rounded-full text-sm shadow-md shadow-indigo-500/30"
+                title="Flow AI assistant"
+              >
+                ✨
+              </span>
             )}
           </span>
+        ) : (
+          isGroup &&
+          !isMine && (
+            <span className="w-9 shrink-0">
+              {lastOfGroup && (
+                <Avatar name={senderName} avatarUrl={senderAvatarUrl ?? null} size="sm" />
+              )}
+            </span>
+          )
         )}
         <div className={`flex min-w-0 max-w-[78%] flex-col sm:max-w-[65%] ${isMine ? 'items-end' : 'items-start'}`}>
-          {isGroup && !isMine && firstOfGroup && (
-            <span className="mb-1 ml-3 text-xs font-semibold text-base-content/55">
-              {senderName}
+          {((isGroup && !isMine) || isFlow) && firstOfGroup && (
+            <span
+              className={`mb-1 ml-3 text-xs font-semibold ${
+                isFlow ? 'text-primary' : 'text-base-content/55'
+              }`}
+            >
+              {isFlow ? '✨ Flow' : senderName}
             </span>
           )}
           <div
@@ -151,7 +192,9 @@ export function MessageBubble({
             } ${corners} ${
               isMine
                 ? 'flow-gradient text-white shadow-md shadow-indigo-500/25'
-                : 'bg-base-100 text-base-content shadow-sm ring-1 ring-base-300/60'
+                : isFlow
+                  ? 'bg-primary/10 text-base-content shadow-sm ring-1 ring-primary/30'
+                  : 'bg-base-100 text-base-content shadow-sm ring-1 ring-base-300/60'
             } ${message.status === 'failed' ? 'opacity-60' : ''} ${
               highlighted ? 'ring-2 ring-warning transition-shadow' : ''
             }`}
@@ -203,6 +246,23 @@ export function MessageBubble({
                   <p className="whitespace-pre-wrap break-words">{message.body}</p>
                 )}
                 {previewUrl && <LinkPreviewCard url={previewUrl} isMine={isMine} />}
+                {translating && (
+                  <p className="mt-1.5 text-xs opacity-70">✨ Translating…</p>
+                )}
+                {translation && (
+                  <div
+                    className={`mt-1.5 rounded-2xl border-l-[3px] px-2.5 py-1.5 text-sm ${
+                      isMine
+                        ? 'border-white/70 bg-white/15'
+                        : 'border-primary/60 bg-primary/8'
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap break-words">{translation.translation}</p>
+                    <p className="mt-0.5 text-[11px] opacity-60">
+                      ✨ Translated{translation.sourceLanguage ? ` from ${translation.sourceLanguage}` : ''}
+                    </p>
+                  </div>
+                )}
               </>
             )}
             {lastOfGroup && (
@@ -302,6 +362,15 @@ export function MessageBubble({
               >
                 {message.starredByMe ? 'Unstar' : 'Star'}
               </button>
+              {flowConfigured && message.body && (
+                <button
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => void handleTranslate()}
+                  disabled={translating}
+                >
+                  {translation ? 'Hide translation' : '✨ Translate'}
+                </button>
+              )}
               {isMine && message.type === 'text' && (
                 <button className="btn btn-ghost btn-xs" onClick={handleEdit}>
                   Edit

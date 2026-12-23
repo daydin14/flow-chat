@@ -182,7 +182,7 @@ noted as the scaling path if it ever outgrows free tier.
 - Installable PWA + Web Push notifications
 - Group management (rename, avatar, add/remove members, leave)
 
-### Phase 3 — Flow AI assistant
+### Phase 3 — Flow AI assistant ✅ (built 2026-12-23, v1.3.0; needs GEMINI_API_KEY to activate)
 - **Summarize:** catch-up summary of unread messages in a conversation
 - **Smart replies:** 3 suggested replies in context, tap to send/edit
 - **Translate:** inline message translation toggle

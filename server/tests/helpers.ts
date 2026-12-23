@@ -33,6 +33,8 @@ export async function startTestServer(): Promise<TestServer> {
     'VAPID_PUBLIC_KEY',
     'VAPID_PRIVATE_KEY',
     'VAPID_SUBJECT',
+    'GEMINI_API_KEY',
+    'GEMINI_MODEL',
   ]) {
     delete process.env[key];
   }

@@ -1,4 +1,4 @@
-export type MessageType = 'text' | 'image' | 'voice' | 'gif' | 'file' | 'system';
+export type MessageType = 'text' | 'image' | 'voice' | 'gif' | 'file' | 'system' | 'flow';
 
 export interface MediaMeta {
   width?: number;

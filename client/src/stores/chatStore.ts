@@ -9,6 +9,7 @@ interface ChatState {
   nextCursorByConv: Record<string, string | null>;
   activeConversationId: string | null;
   typingByConv: Record<string, string[]>;
+  flowThinkingByConv: Record<string, boolean>;
   pinnedByConv: Record<string, MessageDTO[]>;
   onlineUserIds: string[];
   lastSeenByUser: Record<string, string>;
@@ -31,6 +32,7 @@ interface ChatState {
   applyLocalPreview: (message: ClientMessage) => void;
   updateMessage: (message: MessageDTO) => void;
   setTyping: (conversationId: string, userId: string, isTyping: boolean) => void;
+  setFlowThinking: (conversationId: string, thinking: boolean) => void;
   setPinned: (conversationId: string, messages: MessageDTO[]) => void;
   removeConversation: (conversationId: string) => void;
   setOnlineSnapshot: (userIds: string[]) => void;
@@ -48,6 +50,7 @@ export const useChatStore = create<ChatState>((set) => ({
   nextCursorByConv: {},
   activeConversationId: null,
   typingByConv: {},
+  flowThinkingByConv: {},
   pinnedByConv: {},
   onlineUserIds: [],
   lastSeenByUser: {},
@@ -191,6 +194,10 @@ export const useChatStore = create<ChatState>((set) => ({
         : current.filter((id) => id !== userId);
       return { typingByConv: { ...state.typingByConv, [conversationId]: next } };
     }),
+  setFlowThinking: (conversationId, thinking) =>
+    set((state) => ({
+      flowThinkingByConv: { ...state.flowThinkingByConv, [conversationId]: thinking },
+    })),
   setPinned: (conversationId, messages) =>
     set((state) => ({ pinnedByConv: { ...state.pinnedByConv, [conversationId]: messages } })),
   removeConversation: (conversationId) =>
@@ -225,6 +232,7 @@ export const useChatStore = create<ChatState>((set) => ({
       nextCursorByConv: {},
       activeConversationId: null,
       typingByConv: {},
+      flowThinkingByConv: {},
       pinnedByConv: {},
       onlineUserIds: [],
       lastSeenByUser: {},

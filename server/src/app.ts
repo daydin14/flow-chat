@@ -13,6 +13,7 @@ import { messagesRouter } from './routes/messages.js';
 import { linkPreviewRouter } from './routes/linkPreview.js';
 import { gifsRouter } from './routes/gifs.js';
 import { pushRouter } from './routes/push.js';
+import { aiRouter } from './routes/ai.js';
 import { HttpError } from './services/chatService.js';
 import { createSocketServer } from './sockets/index.js';
 
@@ -56,6 +57,7 @@ export function createApp(): { app: express.Express; httpServer: HttpServer } {
   app.use('/api/link-preview', writeLimiter, linkPreviewRouter);
   app.use('/api/gifs', writeLimiter, gifsRouter);
   app.use('/api/push', writeLimiter, pushRouter);
+  app.use('/api/ai', aiRouter); // own stricter per-user limiter inside
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not found' });
