@@ -43,7 +43,7 @@ export function GifPicker({ onPick }: GifPickerProps) {
   }, [query]);
 
   return (
-    <div className="w-80 max-w-[calc(100vw-2rem)] rounded-box border border-base-300 bg-base-100 p-2 shadow-xl">
+    <div className="w-80 max-w-[calc(100vw-2rem)] rounded-[1.5rem] bg-base-100/95 p-3 shadow-2xl ring-1 ring-base-300/60 backdrop-blur">
       {configured === false ? (
         <p className="p-3 text-sm opacity-70">
           GIFs aren't configured on the server yet (TENOR_API_KEY unset). Everything else works
@@ -52,7 +52,7 @@ export function GifPicker({ onPick }: GifPickerProps) {
       ) : (
         <>
           <input
-            className="input input-bordered input-sm mb-2 w-full"
+            className="input input-sm mb-2.5 w-full !rounded-full px-4"
             placeholder="Search Tenor GIFs…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -67,11 +67,11 @@ export function GifPicker({ onPick }: GifPickerProps) {
           {!loading && !error && results.length === 0 && (
             <p className="p-3 text-sm opacity-70">No GIFs found.</p>
           )}
-          <div className="grid max-h-64 grid-cols-2 gap-1 overflow-y-auto">
+          <div className="grid max-h-64 grid-cols-2 gap-1.5 overflow-y-auto">
             {results.map((gif) => (
               <button
                 key={gif.id}
-                className="overflow-hidden rounded-lg hover:opacity-80"
+                className="overflow-hidden rounded-2xl transition hover:scale-[1.02] hover:opacity-90"
                 title={gif.title}
                 onClick={() => onPick(gif)}
               >
